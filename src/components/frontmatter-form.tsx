@@ -34,12 +34,12 @@ function fieldHint(field: FrontmatterField, t: ReturnType<typeof useT>): string 
   const parts: string[] = [];
   if (description) parts.push(description);
   if (field.type === 'list') {
-    const categoryHint = field.name === 'categories' ? knownFieldHint('categories') : undefined;
+    const categoryHint = field.name === 'categories' ? knownFieldHint('categories', 'list') : undefined;
     parts.push(categoryHint ? `${t('editor.form.listHint')}；${categoryHint}` : t('editor.form.listHint'));
   }
   if (field.type === 'enum-list') parts.push(t('editor.form.multiSelectHint'));
   if (!description && field.name !== 'categories') {
-    const hint = knownFieldHint(field.name);
+    const hint = knownFieldHint(field.name, field.type);
     if (hint) parts.push(hint);
   }
   return parts.length ? parts.join('；') : undefined;

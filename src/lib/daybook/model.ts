@@ -17,40 +17,44 @@ export const DAYBOOK_DIRS: Record<DaybookKind, string> = {
 /** Non-content files that stay visible in the index card for quick editing. */
 export const DAYBOOK_AUX_PATHS = ['config/site.ts', 'config/links.ts', 'spec/about.mdx'] as const;
 
+/** Valid `hideFrom` targets, mirroring HIDE_FROM in astro-daybook/src/lib/content/schema.ts. */
+export const DAYBOOK_HIDE_FROM_OPTIONS = ['home', 'rss', 'archive', 'search', 'tag', 'category', 'sitemap'] as const;
+
 /**
- * Field sets mirror temp/content/schema.ts: daily and post extend the shared
- * base fields, while page has its own smaller shape (no slug/permalink/pin).
+ * Field sets mirror astro-daybook/src/lib/content/schema.ts: daily and post
+ * extend the shared base fields, while page has its own smaller shape (no
+ * slug/permalink/pin). Order is tuned for the form: title first, booleans last.
  */
 export const DAYBOOK_FIELDS: Record<DaybookKind, FrontmatterField[]> = {
   daily: [
-    { name: 'date', type: 'datetime', required: true },
     { name: 'title', type: 'string', required: false },
-    { name: 'category', type: 'string', required: false },
-    { name: 'hideHomeTitle', type: 'boolean', required: false },
+    { name: 'date', type: 'datetime', required: true },
     { name: 'updated', type: 'datetime', required: false },
     { name: 'description', type: 'string', required: false },
+    { name: 'category', type: 'string', required: false },
     { name: 'slug', type: 'string', required: false },
     { name: 'permalink', type: 'string', required: false },
+    { name: 'password', type: 'string', required: false },
+    { name: 'hideFrom', type: 'enum-list', required: false, options: [...DAYBOOK_HIDE_FROM_OPTIONS] },
     { name: 'draft', type: 'boolean', required: false },
     { name: 'pin', type: 'boolean', required: false },
-    { name: 'password', type: 'string', required: false },
-    { name: 'hideFrom', type: 'list', required: false },
+    { name: 'hideHomeTitle', type: 'boolean', required: false },
     { name: 'comments', type: 'boolean', required: false },
   ],
   post: [
-    { name: 'date', type: 'datetime', required: true },
     { name: 'title', type: 'string', required: true },
-    { name: 'categories', type: 'list', required: false },
-    { name: 'tags', type: 'list', required: false },
-    { name: 'keywords', type: 'list', required: false },
+    { name: 'date', type: 'datetime', required: true },
     { name: 'updated', type: 'datetime', required: false },
     { name: 'description', type: 'string', required: false },
     { name: 'slug', type: 'string', required: false },
     { name: 'permalink', type: 'string', required: false },
+    { name: 'password', type: 'string', required: false },
+    { name: 'categories', type: 'list', required: false },
+    { name: 'tags', type: 'list', required: false },
+    { name: 'keywords', type: 'list', required: false },
+    { name: 'hideFrom', type: 'enum-list', required: false, options: [...DAYBOOK_HIDE_FROM_OPTIONS] },
     { name: 'draft', type: 'boolean', required: false },
     { name: 'pin', type: 'boolean', required: false },
-    { name: 'password', type: 'string', required: false },
-    { name: 'hideFrom', type: 'list', required: false },
     { name: 'comments', type: 'boolean', required: false },
   ],
   page: [
@@ -58,8 +62,8 @@ export const DAYBOOK_FIELDS: Record<DaybookKind, FrontmatterField[]> = {
     { name: 'date', type: 'datetime', required: false },
     { name: 'updated', type: 'datetime', required: false },
     { name: 'description', type: 'string', required: false },
+    { name: 'hideFrom', type: 'enum-list', required: false, options: [...DAYBOOK_HIDE_FROM_OPTIONS] },
     { name: 'draft', type: 'boolean', required: false },
-    { name: 'hideFrom', type: 'list', required: false },
     { name: 'comments', type: 'boolean', required: false },
   ],
 };
@@ -127,15 +131,15 @@ export function buildDaybookDocument(kind: DaybookKind, input: DaybookDocumentIn
   };
 
   if (kind === 'daily') {
-    add('date', input.date);
     if (title) add('title', title);
+    add('date', input.date);
     add('draft', false);
     add('pin', false);
-    add('comments', true);
     add('hideHomeTitle', false);
+    add('comments', true);
   } else if (kind === 'post') {
-    add('date', input.date);
     if (title) add('title', title);
+    add('date', input.date);
     add('categories', []);
     add('tags', []);
     add('keywords', []);
@@ -145,8 +149,8 @@ export function buildDaybookDocument(kind: DaybookKind, input: DaybookDocumentIn
   } else {
     if (title) add('title', title);
     add('date', input.date);
-    add('draft', false);
     add('hideFrom', []);
+    add('draft', false);
     add('comments', true);
   }
 

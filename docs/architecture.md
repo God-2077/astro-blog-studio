@@ -68,7 +68,7 @@ astro-blog-studio/
 
 - **仓库（按仓库）**：添加 / 切换 / 更新 PAT / 移除；添加时可选「作为 daybook 内容仓库」；每个仓库自己的 PAT 与内容配置（含 daybook 标记）、Frontmatter 字段、提交模板。所有仓库共用保险库解锁方式。
 - **内容与排除（按仓库）**：根目录、daybook 标记、扩展名、排除规则、时区、索引并发（1–10）、本机文章缓存（检查更新 / 强制全量更新）。daybook 的根目录固定为空（仓库根），根目录输入禁用；索引只显示固定目录与文件。
-- **Frontmatter 字段（按仓库）**：字段列表、类型、描述、enum 候选值、必填、默认值与 `fullWidth`；设置页用折叠行展示高级配置，折叠时类型/必填徽标在右侧，拖拽手柄（或聚焦后上下方向键）调整顺序。编辑器、新稿初始 frontmatter 与保存校验从当前仓库配置派生；默认值只用于新稿。默认常用字段的 `date` / `updated` 为 datetime。daybook 仓库隐藏此分区，字段与初始值改为按内容类型从 `src/lib/daybook/model.ts` 推导（date / updated 为 datetime），编辑器也按路径切换字段集。
+- **Frontmatter 字段（按仓库）**：字段列表、类型、描述、enum 候选值、必填、默认值与 `fullWidth`；设置页用折叠行展示高级配置，折叠时类型/必填徽标在右侧，拖拽手柄（或聚焦后上下方向键）调整顺序。编辑器、新稿初始 frontmatter 与保存校验从当前仓库配置派生；默认值只用于新稿。默认常用字段的 `date` / `updated` 为 datetime。daybook 仓库隐藏此分区，字段与初始值改为按内容类型从 `src/lib/daybook/model.ts` 推导（title 置顶、布尔字段置后，date / updated 为 datetime，hideFrom 为多选），编辑器也按路径切换字段集。
 - **提交消息（按仓库）**：create/update/delete/move 模板与提交前确认。
 - **全局**：字号/行号、保存时更新 `updated`、草稿自动保存开关与清除、自动锁定（仅密码解锁生效，到点直接锁定）、解锁方式（模式 + 密码）、重置保险库、外观（跟随系统 / 昼 / 夜）与界面语言（简体中文 / 繁體中文 / 日本語 / English；默认跟随浏览器，非四语回退英语）。
 - **配置导入与导出（独立分区）**：把全部仓库档案（活动 + 非活动）、每个仓库的内容/提交/Frontmatter 配置、编辑器/外观/安全等全局设置，以及每个仓库的 PAT 明文导出为一个自描述 JSON（`format` + `version` + `exportedAt` + `app` + `source` + `settings` + `tokens`）。只读取上次保存到本机的设置，不读取设置页未保存的表单值。live 导出前警告明文 PAT；解锁方式为「密码」时复核密码，其他模式与 demo 不要求；demo 的 `tokens` 为空。缺少任一仓库 PAT 时阻止导出，不生成不完整文件。不导出本机草稿（显式或自动保存）、文章缓存或保险库 KDF/密钥；JSON 只在内存生成并直接下载，不写入 localStorage / CacheStorage。导入仅 live 且保险库已解锁；文件必须匹配 format/version 并通过 settings/token 校验，确认后整体替换全部仓库、全局设置与 PAT，文件里没有的旧仓库与旧 PAT 会被移除；不导入本机草稿/文章缓存/保险库 KDF/密钥，也不校验 PAT 的 GitHub 权限。首次运行还没有保险库时，Setup 页同样可导入：按当前解锁方式与密码创建保险库后直接恢复，不二次确认。

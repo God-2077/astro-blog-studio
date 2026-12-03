@@ -502,7 +502,8 @@ export function buildNewPostDocument(fields: readonly FrontmatterField[], input:
   return `---\n${lines.join('\n')}\n---\n\n`;
 }
 
-export function knownFieldHint(name: string): string | undefined {
-  const hint = KNOWN_BLOG_FIELDS[name.trim()]?.hint;
-  return hint ? t(hint) : undefined;
+export function knownFieldHint(name: string, type?: FrontmatterFieldType): string | undefined {
+  const known = KNOWN_BLOG_FIELDS[name.trim()];
+  if (!known || (type && known.type !== type)) return undefined;
+  return known.hint ? t(known.hint) : undefined;
 }

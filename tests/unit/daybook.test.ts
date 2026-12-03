@@ -6,6 +6,7 @@ import {
   buildDaybookDocument,
   DAYBOOK_AUX_PATHS,
   DAYBOOK_FIELDS,
+  DAYBOOK_HIDE_FROM_OPTIONS,
   daybookFieldsForPath,
   daybookKindForPath,
   isDaybookAllowlistedPath,
@@ -14,6 +15,13 @@ import {
 } from '@/lib/daybook/model';
 import { buildTreeModel } from '@/lib/tree/model';
 import { formatInTimeZone } from '@/lib/utils/date';
+
+function frontmatterKeys(document: string): string[] {
+  return document
+    .split('\n')
+    .map((line) => /^([A-Za-z0-9_$]+):/.exec(line)?.[1])
+    .filter((key): key is string => Boolean(key));
+}
 
 describe('daybook paths and fields', () => {
   it('maps the three content directories to their schema field sets', () => {
@@ -28,8 +36,17 @@ describe('daybook paths and fields', () => {
     expect(daybookFieldsForPath('pages/x.md')).toBe(DAYBOOK_FIELDS.page);
     expect(daybookFieldsForPath('spec/about.mdx')).toEqual([]);
     for (const kind of ['daily', 'post', 'page'] as const) {
-      expect(DAYBOOK_FIELDS[kind].find((field) => field.name === 'date')?.type).toBe('datetime');
-      expect(DAYBOOK_FIELDS[kind].find((field) => field.name === 'updated')?.type).toBe('datetime');
+      const fields = DAYBOOK_FIELDS[kind];
+      expect(fields[0]?.name).toBe('title');
+      const firstBoolean = fields.findIndex((field) => field.type === 'boolean');
+      expect(firstBoolean).toBeGreaterThan(0);
+      expect(fields.slice(firstBoolean).every((field) => field.type === 'boolean')).toBe(true);
+      expect(fields.find((field) => field.name === 'hideFrom')).toMatchObject({
+        type: 'enum-list',
+        options: [...DAYBOOK_HIDE_FROM_OPTIONS],
+      });
+      expect(fields.find((field) => field.name === 'date')?.type).toBe('datetime');
+      expect(fields.find((field) => field.name === 'updated')?.type).toBe('datetime');
     }
   });
 
@@ -73,6 +90,10 @@ describe('daybook paths and fields', () => {
     expect(daily).toContain('comments: true');
     expect(daily).toContain('hideHomeTitle: false');
     expect(daily.endsWith('---\n\n')).toBe(true);
+    expect(frontmatterKeys(daily)).toEqual(['title', 'date', 'draft', 'pin', 'hideHomeTitle', 'comments']);
+
+    const untitled = buildDaybookDocument('daily', { title: '', date: '2026-06-01' });
+    expect(frontmatterKeys(untitled)).toEqual(['date', 'draft', 'pin', 'hideHomeTitle', 'comments']);
 
     const timed = buildDaybookDocument('daily', { title: '带时间', date: '2026-06-01 12:34:56' });
     expect(timed).toContain("date: '2026-06-01 12:34:56'");
@@ -84,6 +105,7 @@ describe('daybook paths and fields', () => {
     expect(post).toContain('draft: false');
     expect(post).toContain('pin: false');
     expect(post).toContain('comments: true');
+    expect(frontmatterKeys(post)).toEqual(['title', 'date', 'categories', 'tags', 'keywords', 'draft', 'pin', 'comments']);
 
     const page = buildDaybookDocument('page', { title: '关于', date: '2026-06-01' });
     expect(page).toContain('title: 关于');
@@ -91,6 +113,7 @@ describe('daybook paths and fields', () => {
     expect(page).toContain('draft: false');
     expect(page).toContain('hideFrom: []');
     expect(page).toContain('comments: true');
+    expect(frontmatterKeys(page)).toEqual(['title', 'date', 'hideFrom', 'draft', 'comments']);
     expect(page).not.toContain('pin:');
     expect(page).not.toContain('slug:');
   });

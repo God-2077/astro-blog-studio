@@ -11,6 +11,7 @@ import {
   formValuesFromData,
   hasRequiredTitleField,
   isFullWidthField,
+  knownFieldHint,
   missingRequiredFieldNames,
   moveFrontmatterField,
   validateFrontmatterFields,
@@ -25,6 +26,12 @@ describe('frontmatter field definitions', () => {
     expect(DEFAULT_FRONTMATTER_FIELDS.find((field) => field.name === 'date')?.type).toBe('datetime');
     expect(DEFAULT_FRONTMATTER_FIELDS.find((field) => field.name === 'updated')?.type).toBe('datetime');
     expect(cloneFrontmatterFields(DEFAULT_FRONTMATTER_FIELDS)).not.toBe(DEFAULT_FRONTMATTER_FIELDS);
+  });
+
+  it('only shows generic hints for the matching field type', () => {
+    expect(knownFieldHint('hideFrom', 'string')).toBe('home / home_rss / rss / all');
+    expect(knownFieldHint('hideFrom', 'enum-list')).toBeUndefined();
+    expect(knownFieldHint('categories', 'list')).toBeTruthy();
   });
 
   it('validates names, duplicates and reserved names', () => {

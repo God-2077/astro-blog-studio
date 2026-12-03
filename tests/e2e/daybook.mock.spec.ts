@@ -237,9 +237,18 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     await expect.poll(() => decodeURIComponent(page.url())).toContain(`path=daily/${today}-02.md`);
 
     // A daily draft starts with daily-only fields; post-only arrays are not shown.
-    await expect(page.getByText('hideHomeTitle', { exact: true })).toBeVisible();
-    await expect(page.getByText('category', { exact: true })).toBeVisible();
-    await expect(page.getByText('categories', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('keywords', { exact: true })).toHaveCount(0);
+    const fieldLabels = page.locator('.abs-field > span');
+    await expect(fieldLabels.filter({ hasText: /^hideHomeTitle$/ })).toBeVisible();
+    await expect(fieldLabels.filter({ hasText: /^category$/ })).toBeVisible();
+    await expect(fieldLabels.filter({ hasText: /^categories$/ })).toHaveCount(0);
+    await expect(fieldLabels.filter({ hasText: /^keywords$/ })).toHaveCount(0);
+
+    // hideFrom is a multi-select over the seven Daybook surfaces, not a free list.
+    const hideFromGroup = page.getByRole('group', { name: 'hideFrom' });
+    await expect(hideFromGroup.getByRole('checkbox')).toHaveCount(7);
+    for (const option of ['home', 'rss', 'archive', 'search', 'tag', 'category', 'sitemap']) {
+      await expect(hideFromGroup.getByRole('checkbox', { name: option })).toBeVisible();
+    }
+    await expect(page.getByText('home / home_rss / rss / all')).toHaveCount(0);
   });
 });

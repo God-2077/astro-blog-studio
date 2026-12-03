@@ -21,7 +21,7 @@
 ## 功能
 
 - **多仓库**：设置页「仓库」区可添加、切换、更新令牌、移除仓库；每个仓库独立 PAT、共用同一套解锁方式。内容与排除、daybook 标记、Frontmatter 字段、提交消息按仓库保存；编辑器、外观与安全设置保持全局。切回原仓库时复用本机加密文章缓存与草稿（含自动保存），未变化的文件树不会重新读取正文。
-- **daybook 内容仓库**：为 astro-daybook 的 `daily` / `post` / `pages` 内容仓库提供专用索引与新建流程。勾选后根目录固定为仓库根，索引卡只显示这三个目录以及 `config/site.ts`、`config/links.ts`、`spec/about.mdx`；工作台实心按钮变为「新建」，先选日记 / 文章 / 单独页面，再填该类型所需的标题与文件名。日记文件名按当天索引里严格的 `YYYY-MM-DD-NN` 自动取下一个编号（仍可手改），文章与单独页面目录分别固定为 `post` / `pages`。新建和编辑按仓库 `schema.ts` 对应类型套用 frontmatter 字段（date / updated 为 datetime）；设置页隐藏「Frontmatter 字段」分区。普通 astro-blog 仓库不受影响。
+- **daybook 内容仓库**：为 astro-daybook 的 `daily` / `post` / `pages` 内容仓库提供专用索引与新建流程。勾选后根目录固定为仓库根，索引卡只显示这三个目录以及 `config/site.ts`、`config/links.ts`、`spec/about.mdx`；工作台实心按钮变为「新建」，先选日记 / 文章 / 单独页面，再填该类型所需的标题与文件名。日记文件名按当天索引里严格的 `YYYY-MM-DD-NN` 自动取下一个编号（仍可手改），文章与单独页面目录分别固定为 `post` / `pages`。新建和编辑按仓库 `schema.ts` 对应类型套用 frontmatter 字段（title 置顶、布尔字段置后，date / updated 为 datetime，hideFrom 为多选）；设置页隐藏「Frontmatter 字段」分区。普通 astro-blog 仓库不受影响。
 - **文件索引**：树形浏览、路径搜索、排除规则过滤与刷新；显示目录内可见文件数量和被排除数量。
 - **编辑**：CodeMirror 6 Markdown 编辑 + 实时预览；表单按 frontmatter 字段编辑，源文件模式直接编辑整份文件（含 frontmatter）并原样写回。`.md` / `.mdx` 以外的可见扩展名（如 `.txt`、`.ts`）按纯文本编辑：不解析 frontmatter、不套字段配置、不显示预览、不加载 Markdown 语法高亮，保存时只还原原文件的 BOM / 换行。GFM、表格、代码块（预览内置语言高亮，未知语言纯文本）、KaTeX 数学、剧透 `!!x!!`、高亮 `==x==`、插入 `++x++`、ruby、`:::info` 容器、`<!-- more -->` 摘要分隔。[详细规则](architecture.md#内容与提交规则)
 - **未保存草稿（自动保存）**：编辑时约 600ms 防抖把整份文件快照写入本机 IndexedDB（同一文件只留最新一份），底栏显示「本机草稿已保存 HH:mm」；真实仓库加密、demo 明文。进入编辑器时提示恢复；保存/移动/删除后清除，设置可关闭或清除本仓库所有分支的显式草稿与自动保存记录。[完整行为](backup.md)
