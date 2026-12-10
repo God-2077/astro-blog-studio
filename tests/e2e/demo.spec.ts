@@ -297,6 +297,37 @@ test.describe('demo mode', () => {
     });
   }
 
+  test('clears a frontmatter default when its input switches between text and number', async ({ page }) => {
+    await page.goto('/?demo=1#/settings');
+    const section = page.locator('section.abs-paper').filter({ hasText: 'Frontmatter 字段' });
+    await section.getByRole('button', { name: '添加字段' }).click();
+    const row = section.locator('[data-field-row]').last();
+    await row.locator('input[placeholder="field_name"]').fill('publish_value');
+    const type = row.getByLabel('字段 publish_value 类型');
+    const defaultValue = row.getByLabel('默认值');
+    const save = page.getByRole('button', { name: '保存设置' });
+
+    await defaultValue.fill('2026-12-10');
+    await type.selectOption('date');
+    await expect(defaultValue).toHaveValue('2026-12-10');
+    await type.selectOption('number');
+    await expect(defaultValue).toHaveAttribute('type', 'number');
+    await expect(defaultValue).toHaveValue('');
+    await save.click();
+    await expect(page.getByText('设置已保存')).toBeVisible();
+    await page.getByRole('button', { name: '关闭提示' }).click();
+
+    await defaultValue.fill('42');
+    await type.selectOption('string');
+    await expect(defaultValue).toHaveAttribute('type', 'text');
+    await expect(defaultValue).toHaveValue('');
+    await save.click();
+    await expect(page.getByText('设置已保存')).toBeVisible();
+    await page.reload();
+    await row.locator('button[aria-expanded]').click();
+    await expect(defaultValue).toHaveValue('');
+  });
+
   test('packs boolean fields across the available width and keeps full-width fields on their own row', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto('/?demo=1#/settings');

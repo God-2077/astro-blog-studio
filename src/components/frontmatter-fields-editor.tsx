@@ -17,6 +17,12 @@ import { cn } from '@/lib/utils/cn';
 
 let fieldRowSequence = 0;
 
+function defaultInputType(type: FrontmatterFieldType): 'text' | 'number' | undefined {
+  if (type === 'number') return 'number';
+  if (type === 'string' || type === 'date' || type === 'datetime' || type === 'list') return 'text';
+  return undefined;
+}
+
 function optionsFromText(value: string): string[] {
   return value
     .split('\n')
@@ -187,6 +193,7 @@ export function FrontmatterFieldsEditor({
         const issueNote = (control: NonNullable<FrontmatterFieldIssue['control']>) =>
           expanded ? <FieldIssueList messages={messagesFor(control)} /> : null;
         const defaultIssueProps = invalidProps('defaultValue');
+        const inputType = defaultInputType(field.type);
         const options = normalizeFieldOptions(field.options);
         const defaultSelections =
           field.type === 'enum-list'
@@ -314,7 +321,12 @@ export function FrontmatterFieldsEditor({
                   <select
                     className="abs-select text-[11px]"
                     value={field.type}
-                    onChange={(event) => update(index, { type: event.target.value as FrontmatterFieldType })}
+                    onChange={(event) => {
+                      const type = event.target.value as FrontmatterFieldType;
+                      const nextInputType = defaultInputType(type);
+                      const resetDefault = inputType && nextInputType && inputType !== nextInputType;
+                      update(index, resetDefault ? { type, defaultValue: '' } : { type });
+                    }}
                     aria-label={t('settings.fields.typeAria', { name: field.name || index + 1 })}
                     {...invalidProps('type')}
                   >
@@ -427,7 +439,7 @@ export function FrontmatterFieldsEditor({
                       id={defaultControlId}
                       {...defaultIssueProps}
                       className="abs-input text-[11px]"
-                      type={field.type === 'number' ? 'number' : 'text'}
+                      type={inputType}
                       step={field.type === 'number' ? 'any' : undefined}
                       value={field.defaultValue ?? ''}
                       onChange={(event) => update(index, { defaultValue: event.target.value })}
