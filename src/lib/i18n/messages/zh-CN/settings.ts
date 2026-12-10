@@ -212,7 +212,6 @@ const settings = {
   },
   toast: {
     saved: '设置已保存',
-    fieldInvalid: 'Frontmatter 字段有误，请先修正',
     unlockUpdated: '解锁方式已更新：{mode}',
     clearBackupsDone: '已清除本仓库的本机草稿',
     clearBackupsFailed: '清除失败，请稍后再试',

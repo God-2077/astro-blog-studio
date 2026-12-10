@@ -1,4 +1,5 @@
 import { CalendarClock } from 'lucide-react';
+import { Fragment, useId } from 'react';
 import { Field } from '@/components/ui';
 import {
   type FrontmatterField,
@@ -45,6 +46,70 @@ function fieldHint(field: FrontmatterField, t: ReturnType<typeof useT>): string 
   return parts.length ? parts.join('；') : undefined;
 }
 
+/** 连续的布尔字段共用一组列，保留设置里的字段顺序。 */
+function groupFields(fields: readonly FrontmatterField[]): [FrontmatterField, ...FrontmatterField[]][] {
+  const groups: [FrontmatterField, ...FrontmatterField[]][] = [];
+  for (const field of fields) {
+    const previous = groups.at(-1);
+    if (field.type === 'boolean' && previous?.[0].type === 'boolean') previous.push(field);
+    else groups.push([field]);
+  }
+  return groups;
+}
+
+function BooleanField({
+  field,
+  checked,
+  error,
+  onChange,
+}: {
+  field: FrontmatterField;
+  checked: boolean;
+  error: string | undefined;
+  onChange: FrontmatterFormProps['onChange'];
+}) {
+  const t = useT();
+  const id = useId();
+  const hint = fieldHint(field, t);
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+
+  return (
+    <div className={cn('min-w-0', isFullWidthField(field) && 'col-span-full')}>
+      <label className="abs-frontmatter-check">
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 accent-[var(--abs-sakura)]"
+          checked={checked}
+          onChange={(event) => onChange(field.name, event.target.checked)}
+          aria-label={field.name}
+          aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
+          aria-invalid={error ? true : undefined}
+        />
+        <span className="font-mono text-[12px] [overflow-wrap:anywhere]">
+          {Array.from(field.name.matchAll(/[^_]+_*|_+/g), ({ 0: part, index }) => (
+            <Fragment key={index}>
+              {index > 0 ? <wbr /> : null}
+              {part}
+            </Fragment>
+          ))}
+          {field.required ? <span aria-hidden> *</span> : null}
+        </span>
+      </label>
+      {hint ? (
+        <p id={hintId} className="abs-frontmatter-check-detail text-muted">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} className="abs-frontmatter-check-detail text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function FrontmatterForm({ fields, values, errors, timezone, onChange }: FrontmatterFormProps) {
   const t = useT();
   if (fields.length === 0) {
@@ -57,8 +122,24 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
 
   return (
     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-      {fields.map((field) => {
-        const value = values[field.name] ?? (field.type === 'boolean' ? false : '');
+      {groupFields(fields).map(([field, ...otherFields]) => {
+        if (field.type === 'boolean') {
+          return (
+            <div key={field.name} className="abs-frontmatter-booleans sm:col-span-2">
+              {[field, ...otherFields].map((booleanField) => (
+                <BooleanField
+                  key={booleanField.name}
+                  field={booleanField}
+                  checked={values[booleanField.name] === true}
+                  error={errors[booleanField.name]}
+                  onChange={onChange}
+                />
+              ))}
+            </div>
+          );
+        }
+
+        const value = values[field.name];
         const text = typeof value === 'string' ? value : '';
         const error = errors[field.name];
         const label = `${field.name}${field.required ? ' *' : ''}`;
@@ -69,26 +150,6 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
             {error}
           </small>
         ) : null;
-
-        if (field.type === 'boolean') {
-          return (
-            <div key={field.name} className="abs-field">
-              <span>{label}</span>
-              <label className="flex items-center gap-2 text-[11px]">
-                <input
-                  type="checkbox"
-                  className="size-3.5 accent-[var(--abs-sakura)]"
-                  checked={value === true}
-                  onChange={(event) => onChange(field.name, event.target.checked)}
-                  aria-label={field.name}
-                />
-                <span className="font-mono text-[10px] text-muted">{value === true ? 'true' : 'false'}</span>
-              </label>
-              {hint ? <small className="text-[10px] leading-relaxed text-muted">{hint}</small> : null}
-              {errorNode}
-            </div>
-          );
-        }
 
         if (isDateFieldType(field.type)) {
           const fillNow = (): void => {

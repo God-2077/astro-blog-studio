@@ -226,7 +226,6 @@ const settings: SettingsMessages = {
   },
   toast: {
     saved: 'Settings saved',
-    fieldInvalid: 'Frontmatter fields are invalid. Fix them first',
     unlockUpdated: 'Unlock method updated: {mode}',
     clearBackupsDone: 'Cleared local drafts for this repository',
     clearBackupsFailed: 'Clear failed. Try again later',

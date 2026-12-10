@@ -17,14 +17,26 @@ interface CollapseProps {
   className?: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
  * 设置页的分区折叠面板。展开状态只在挂载时按视口决定，之后交给用户；
  * body 保留在 DOM 里并用 hidden 隐藏，保证 aria-controls 目标稳定。
  */
-export function Collapse({ title, meta, tape, className, children, defaultOpen }: CollapseProps) {
-  const [open, setOpen] = useState(() => defaultOpen ?? defaultExpanded());
+export function Collapse({
+  title,
+  meta,
+  tape,
+  className,
+  children,
+  defaultOpen,
+  open: controlledOpen,
+  onOpenChange,
+}: CollapseProps) {
+  const [localOpen, setLocalOpen] = useState(() => defaultOpen ?? defaultExpanded());
+  const open = controlledOpen ?? localOpen;
   const regionId = useId();
 
   return (
@@ -36,7 +48,10 @@ export function Collapse({ title, meta, tape, className, children, defaultOpen }
           className="flex w-full items-center gap-2 px-3.5 py-3 text-left"
           aria-expanded={open}
           aria-controls={regionId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (controlledOpen === undefined) setLocalOpen(!open);
+            onOpenChange?.(!open);
+          }}
         >
           <span className="flex min-w-0 items-center gap-1.5 text-[16px] font-bold leading-snug">{title}</span>
           {meta ? <span className="ml-auto shrink-0 font-mono text-[9px] font-normal text-muted">{meta}</span> : null}

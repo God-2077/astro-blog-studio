@@ -212,7 +212,6 @@ const settings: SettingsMessages = {
   },
   toast: {
     saved: '設定已儲存',
-    fieldInvalid: 'Frontmatter 欄位有誤，請先修正',
     unlockUpdated: '解鎖方式已更新：{mode}',
     clearBackupsDone: '已清除本儲存庫的本機草稿',
     clearBackupsFailed: '清除失敗，請稍後再試',

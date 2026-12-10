@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download, KeyRound, LockKeyhole, Plus, RefreshCw, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AddRepoDialog } from '@/components/add-repo-dialog';
 import { Collapse } from '@/components/collapse';
 import { confirmAction } from '@/components/confirm-toast';
 import { ExportConfigDialog, type ExportConfigMeta } from '@/components/export-config-dialog';
-import { FrontmatterFieldsEditor } from '@/components/frontmatter-fields-editor';
+import { type FrontmatterFieldDraft, FrontmatterFieldsEditor } from '@/components/frontmatter-fields-editor';
 import { RepoTokenDialog } from '@/components/repo-token-dialog';
 import { useResolvedTheme } from '@/components/theme-provider';
 import { Badge, Field, Spinner } from '@/components/ui';
@@ -30,6 +30,7 @@ import { clearDraftsByPrefix } from '@/lib/drafts/store';
 import {
   cloneFrontmatterFields,
   DEFAULT_FRONTMATTER_FIELDS,
+  type FrontmatterField,
   normalizeFrontmatterFields,
   validateFrontmatterFields,
 } from '@/lib/frontmatter/fields';
@@ -77,6 +78,19 @@ function stableSnapshot(value: unknown): string {
   });
 }
 
+function createFieldDrafts(fields: readonly FrontmatterField[]): FrontmatterFieldDraft[] {
+  return cloneFrontmatterFields(fields).map((field) => ({ field, awaitingSave: false }));
+}
+
+/** 即时校验排除等待保存的新行，再把错误索引对应回完整列表。 */
+function validateSubmittedFields(drafts: readonly FrontmatterFieldDraft[], originalFields: readonly FrontmatterField[]) {
+  const submitted = drafts.flatMap(({ field, awaitingSave }, index) => (awaitingSave ? [] : [{ field, index }]));
+  return validateFrontmatterFields(
+    submitted.map(({ field }) => field),
+    originalFields,
+  ).map((issue) => ({ ...issue, index: submitted[issue.index]?.index ?? issue.index }));
+}
+
 /** Remount the whole form when the active repository changes or an import lands. */
 export function SettingsPage() {
   const mode = useGateway().mode;
@@ -120,8 +134,13 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
     if (current === 'legacy-mixed') return 'two-factor';
     return 'device';
   });
-  const [fields, setFields] = useState(() => cloneFrontmatterFields(settings.frontmatter.fields));
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldDrafts, setFieldDrafts] = useState(() => createFieldDrafts(settings.frontmatter.fields));
+  const [showFieldIssues, setShowFieldIssues] = useState(false);
+  const [fieldsOpen, setFieldsOpen] = useState<boolean>();
+  const fieldIssueTarget = useRef<HTMLElement>(null);
+  const setFieldIssueTarget = useCallback((element: HTMLElement | null) => {
+    fieldIssueTarget.current = element;
+  }, []);
   const [busy, setBusy] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [clearingBackups, setClearingBackups] = useState(false);
@@ -136,6 +155,8 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
 
   const isDemo = mode === 'demo';
   const isDaybook = settings.content.daybook;
+  const fields = fieldDrafts.map(({ field }) => field);
+  const fieldIssues = showFieldIssues && !isDaybook ? validateSubmittedFields(fieldDrafts, settings.frontmatter.fields) : [];
   const repoProfiles = isDemo ? [] : allRepoProfiles(settings);
   const activeRepoKey = settings.repo ? repoProfileKey(settings.repo) : null;
   const resolvedTheme = useResolvedTheme();
@@ -195,17 +216,20 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
   };
 
   const save = async (): Promise<void> => {
-    if (!isDaybook) {
-      const issues = validateFrontmatterFields(fields, settings.frontmatter.fields);
-      if (issues.length) {
-        setFieldError(issues.map((issue) => issue.message).join('；'));
-        toast.error(t('settings.toast.fieldInvalid'));
-        return;
-      }
+    if (!isDaybook && validateFrontmatterFields(fields, settings.frontmatter.fields).length > 0) {
+      setFieldDrafts((drafts) => drafts.map((draft) => (draft.awaitingSave ? { ...draft, awaitingSave: false } : draft)));
+      setShowFieldIssues(true);
+      setFieldsOpen(true);
+      requestAnimationFrame(() => {
+        const target = fieldIssueTarget.current;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'center' });
+      });
+      return;
     }
-    setFieldError(null);
+    setShowFieldIssues(false);
     const normalizedFields = normalizeFrontmatterFields(fields);
-    if (!isDaybook) setFields(normalizedFields);
+    if (!isDaybook) setFieldDrafts(createFieldDrafts(normalizedFields));
     setBusy(true);
     try {
       settings.patch({
@@ -396,8 +420,8 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
       confirmLabel: t('settings.confirm.resetFieldsConfirm'),
     });
     if (!confirmed) return;
-    setFields(cloneFrontmatterFields(DEFAULT_FRONTMATTER_FIELDS));
-    setFieldError(null);
+    setFieldDrafts(createFieldDrafts(DEFAULT_FRONTMATTER_FIELDS));
+    setShowFieldIssues(false);
   };
 
   const openExport = (): void => {
@@ -555,7 +579,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
       </header>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {!isDemo ? (
             <Collapse
               title={t('settings.repos.title')}
@@ -784,30 +808,23 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
             <Collapse
               title={t('settings.frontmatter.title')}
               tape="mint"
+              open={fieldsOpen}
+              onOpenChange={setFieldsOpen}
               meta={
                 <>
                   {t('settings.frontmatter.meta', { count: fields.length })}
-                  {fieldError ? <span className="ml-1 text-danger">{t('settings.frontmatter.invalid')}</span> : null}
+                  {fieldIssues.length > 0 ? <span className="text-danger"> · {t('settings.frontmatter.invalid')}</span> : null}
                 </>
               }
             >
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">{t('settings.frontmatter.intro')}</p>
               <FrontmatterFieldsEditor
-                fields={fields}
-                onChange={(next) => {
-                  setFields(next);
-                  setFieldError(null);
-                }}
+                drafts={fieldDrafts}
+                issues={fieldIssues}
+                firstIssueRef={setFieldIssueTarget}
+                onChange={setFieldDrafts}
                 onResetDefaults={resetFields}
               />
-              {fieldError ? (
-                <p
-                  className="mt-2 rounded-lg border border-danger/30 bg-[var(--abs-danger-surface)] px-3 py-2 text-[11px] text-danger"
-                  role="alert"
-                >
-                  {fieldError}
-                </p>
-              ) : null}
             </Collapse>
           )}
 

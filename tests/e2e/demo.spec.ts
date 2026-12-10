@@ -161,6 +161,186 @@ test.describe('demo mode', () => {
     await expect(frontmatter.getByText('1 个未知字段保留')).toBeVisible();
   });
 
+  test('keeps frontmatter headers aligned and shows errors under the affected inputs', async ({ page }) => {
+    await page.setViewportSize({ width: 556, height: 821 });
+    await page.goto('/?demo=1#/settings');
+    const section = page.locator('section.abs-paper').filter({ hasText: 'Frontmatter 字段' });
+    const header = section.getByRole('button', { name: /Frontmatter 字段/ });
+    const save = page.getByRole('button', { name: '保存设置' });
+    const rows = section.locator('[data-field-row]');
+
+    await header.click();
+    for (const name of ['布尔', '布尔', 'publish_at?']) {
+      await section.getByRole('button', { name: '添加字段' }).click();
+      await rows.last().locator('input[placeholder="field_name"]').fill(name);
+    }
+    const dateRow = rows.last();
+    await dateRow.getByLabel('字段 publish_at? 类型', { exact: true }).selectOption('date');
+    await dateRow.getByLabel('默认值').fill('tomorrow');
+    const expanded = rows.locator('button[aria-expanded="true"]');
+    for (let index = 0; index < 3; index += 1) await expanded.first().click();
+    await header.click();
+
+    await save.click();
+    await expect(header).toHaveAttribute('aria-expanded', 'true');
+
+    const alerts = section.getByRole('alert');
+    await expect(alerts).toHaveCount(3);
+    await expect(section.locator('[data-field-row]').getByRole('alert')).toHaveCount(3);
+    const duplicates = section.getByRole('group', { name: '布尔', exact: true });
+    const firstToggle = duplicates.first().locator('button[aria-expanded]');
+    const firstAlert = duplicates.first().getByRole('alert');
+    await expect(firstToggle).toBeFocused();
+    for (const viewport of [
+      { width: 556, height: 821 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const toggleBox = await firstToggle.boundingBox();
+      const regularBox = await rows.first().locator('button[aria-expanded]').boundingBox();
+      expect(toggleBox?.width).toBe(regularBox?.width);
+      expect((await firstAlert.boundingBox())?.y).toBeGreaterThanOrEqual((toggleBox?.y ?? 0) + (toggleBox?.height ?? 0));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    for (const row of await duplicates.all()) {
+      const alert = row.getByRole('alert');
+      await expect(alert.locator('li')).toHaveCount(2);
+      await expect(alert.getByText('字段名只能包含字母', { exact: false })).toHaveCount(1);
+      await expect(alert.getByText('字段名 布尔 重复', { exact: true })).toHaveCount(1);
+      await expect(row.locator('button[aria-expanded]')).toHaveAccessibleDescription(/字段名 布尔 重复/);
+      await row.locator('button[aria-expanded]').click();
+      await expect(row.locator('input[placeholder="field_name"]')).toHaveAttribute('aria-invalid', 'true');
+    }
+    await expect(rows.first().locator('button[aria-expanded]')).not.toHaveAttribute('aria-describedby');
+
+    const names = duplicates.locator('input[placeholder="field_name"][aria-invalid="true"]');
+    await names.first().fill('is_featured');
+    await expect(alerts).toHaveCount(2);
+    await expect(names).toHaveCount(1);
+    await names.first().fill('is_pinned');
+    await expect(alerts).toHaveCount(1);
+
+    await dateRow.locator('button[aria-expanded]').click();
+    const dateName = dateRow.locator('input[placeholder="field_name"]');
+    const defaultValue = dateRow.getByLabel('默认值');
+    await expect(dateName).toHaveAccessibleDescription(/字段名只能包含字母/);
+    await expect(defaultValue).toHaveAttribute('aria-invalid', 'true');
+    await expect(defaultValue).toHaveAccessibleDescription(/默认值不是有效的 date/);
+    const nameIssue = dateRow.getByRole('alert').filter({ hasText: '字段名只能包含字母' });
+    const defaultIssue = dateRow.getByRole('alert').filter({ hasText: '默认值不是有效的 date' });
+    const nameBox = await dateName.boundingBox();
+    const defaultBox = await defaultValue.boundingBox();
+    expect((await nameIssue.boundingBox())?.y).toBeGreaterThan((nameBox?.y ?? 0) + (nameBox?.height ?? 0));
+    expect((await defaultIssue.boundingBox())?.y).toBeGreaterThan((defaultBox?.y ?? 0) + (defaultBox?.height ?? 0));
+    await expect(dateRow.locator('li')).toHaveCount(2);
+    await dateName.fill('publish_at');
+    await defaultValue.fill('2026-12-09');
+    await expect(alerts).toHaveCount(0);
+    await expect(section.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await save.click();
+    await expect(page.getByText('设置已保存')).toBeVisible();
+  });
+
+  for (const fixPrevious of [false, true]) {
+    test(`defers new field validation after a failed save (${fixPrevious ? 'previous error fixed' : 'previous error remains'})`, async ({
+      page,
+    }) => {
+      await page.goto('/?demo=1#/settings');
+      const section = page.locator('section.abs-paper').filter({ hasText: 'Frontmatter 字段' });
+      const add = section.getByRole('button', { name: '添加字段' });
+      const save = page.getByRole('button', { name: '保存设置' });
+      const rows = section.locator('[data-field-row]');
+      const alerts = section.getByRole('alert');
+      const nameInput = 'input[placeholder="field_name"]';
+
+      await add.click();
+      const previousIndex = (await rows.count()) - 1;
+      const previous = rows.nth(previousIndex);
+      await previous.locator(nameInput).fill('publish_at');
+      await previous.getByLabel('字段 publish_at 类型').selectOption('date');
+      await previous.getByLabel('默认值').fill('tomorrow');
+      await save.click();
+      await expect(previous.getByLabel('默认值')).toHaveAttribute('aria-invalid', 'true');
+      if (fixPrevious) await previous.getByLabel('默认值').fill('2026-12-09');
+
+      await add.click();
+      await expect(rows.last().locator(nameInput)).toBeVisible();
+      await expect(rows.last().locator(nameInput)).not.toHaveAttribute('aria-invalid');
+      await expect(alerts).toHaveCount(fixPrevious ? 0 : 1);
+      await rows.last().locator(nameInput).fill('publish_at');
+      await expect(previous.locator(nameInput)).not.toHaveAttribute('aria-invalid');
+      await expect(rows.last().locator(nameInput)).not.toHaveAttribute('aria-invalid');
+      await expect(alerts).toHaveCount(fixPrevious ? 0 : 1);
+
+      if (!fixPrevious) await rows.last().locator(nameInput).fill('');
+      await rows
+        .last()
+        .getByRole('button', { name: /拖动字段/ })
+        .press('ArrowUp');
+      const movedName = rows.nth(previousIndex).locator(nameInput);
+      await expect(movedName).toHaveValue(fixPrevious ? 'publish_at' : '');
+      await expect(movedName).not.toHaveAttribute('aria-invalid');
+      if (!fixPrevious) await expect(rows.last().getByLabel('默认值')).toHaveAttribute('aria-invalid', 'true');
+
+      await save.click();
+      await expect(rows.nth(previousIndex).getByRole('alert')).toContainText(
+        fixPrevious ? '字段名 publish_at 重复' : '字段名不能为空',
+      );
+      await expect(movedName).toHaveAttribute('aria-invalid', 'true');
+      if (fixPrevious) await expect(rows.last().locator(nameInput)).toHaveAttribute('aria-invalid', 'true');
+
+      await movedName.fill('is_featured');
+      if (!fixPrevious) await rows.last().getByLabel('默认值').fill('2026-12-09');
+      await expect(alerts).toHaveCount(0);
+      await save.click();
+      await expect(page.getByText('设置已保存')).toBeVisible();
+    });
+  }
+
+  test('packs boolean fields across the available width and keeps full-width fields on their own row', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/?demo=1#/settings');
+    const section = page.locator('section.abs-paper').filter({ hasText: 'Frontmatter 字段' });
+    for (const name of ['pin_to_top', 'hide_from_search', 'exclude_from_home_feed_when_published']) {
+      await section.getByRole('button', { name: '添加字段' }).click();
+      const row = section.locator('[data-field-row]').last();
+      await row.locator('input[placeholder="field_name"]').fill(name);
+      await row.getByLabel(`字段 ${name} 类型`).selectOption('boolean');
+      if (name === 'pin_to_top') await row.getByLabel('描述').fill('在文章列表中置顶显示');
+      if (name === 'exclude_from_home_feed_when_published') await row.getByLabel('独占一行').check();
+    }
+    await page.getByRole('button', { name: '保存设置' }).click();
+    await expect(page.getByText('设置已保存')).toBeVisible();
+    await page.getByRole('button', { name: '关闭提示' }).click();
+
+    await page.goto(
+      '/?demo=1#/edit?path=src%2Fcontent%2Fblog%2Fnote%2F%E4%BE%BF%E7%AC%BA-Markdown-%E5%A4%87%E5%BF%98%E5%8D%95.md',
+    );
+    const frontmatter = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' });
+    const draft = frontmatter.getByRole('checkbox', { name: 'draft', exact: true });
+    const pin = frontmatter.getByRole('checkbox', { name: 'pin_to_top' });
+    const hide = frontmatter.getByRole('checkbox', { name: 'hide_from_search' });
+    const full = frontmatter.getByRole('checkbox', { name: 'exclude_from_home_feed_when_published' });
+    await expect(pin).toHaveAccessibleDescription('在文章列表中置顶显示');
+
+    const labelTop = (checkbox: typeof draft) =>
+      checkbox.evaluate((input) => input.closest('label')?.getBoundingClientRect().top);
+    expect(await labelTop(draft)).toBe(await labelTop(hide));
+    expect(await labelTop(full)).toBeGreaterThan((await labelTop(hide)) ?? 0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await labelTop(draft)).toBe(await labelTop(pin));
+    expect(await labelTop(hide)).toBeGreaterThan((await labelTop(pin)) ?? 0);
+    await page.setViewportSize({ width: 320, height: 800 });
+    expect(await labelTop(pin)).toBeGreaterThan((await labelTop(draft)) ?? 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await frontmatter.getByText('pin_to_top', { exact: true }).click();
+    await expect(pin).toBeChecked();
+    await pin.press('Space');
+    await expect(pin).not.toBeChecked();
+  });
+
   test('adds a text field with a default, full width, and keyboard reordering', async ({ page }) => {
     await page.goto('/?demo=1#/settings');
     const fieldsSection = page.locator('section.abs-paper').filter({ hasText: 'Frontmatter 字段' });

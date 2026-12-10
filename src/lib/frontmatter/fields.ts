@@ -113,12 +113,11 @@ export function normalizeFieldOptions(options: readonly string[] | undefined): s
   return (options ?? []).map((option) => option.trim()).filter(Boolean);
 }
 
-export function moveFrontmatterField(fields: readonly FrontmatterField[], from: number, to: number): FrontmatterField[] {
+export function moveFrontmatterField<T>(fields: readonly T[], from: number, to: number): T[] {
   const next = fields.slice();
   if (from === to || from < 0 || from >= next.length || to < 0 || to >= next.length) return next;
-  const [item] = next.splice(from, 1);
-  if (!item) return next;
-  next.splice(to, 0, item);
+  const moved = next.splice(from, 1);
+  next.splice(to, 0, ...moved);
   return next;
 }
 
@@ -132,6 +131,7 @@ export function isValidFieldName(name: string): boolean {
 
 export interface FrontmatterFieldIssue {
   index: number;
+  control?: 'name' | 'type' | 'options' | 'defaultValue';
   message: string;
 }
 
@@ -144,48 +144,59 @@ export function validateFrontmatterFields(
     issues.push({ index: -1, message: t('errors.validation.maxFields') });
   }
   const originals = new Map(originalFields.map((field) => [field.name.trim(), field]));
-  const seen = new Set<string>();
+  const nameCounts = new Map<string, number>();
+  for (const field of fields) {
+    const name = field.name.trim();
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
   fields.forEach((field, index) => {
     const name = field.name.trim();
     if (!name) {
-      issues.push({ index, message: t('errors.validation.emptyName') });
+      issues.push({ index, control: 'name', message: t('errors.validation.emptyName') });
       return;
     }
     if (!FIELD_NAME_RE.test(name)) {
-      issues.push({ index, message: t('errors.validation.invalidName') });
+      issues.push({ index, control: 'name', message: t('errors.validation.invalidName') });
     } else if (isReservedFieldName(name)) {
-      issues.push({ index, message: t('errors.validation.reservedName', { name }) });
+      issues.push({ index, control: 'name', message: t('errors.validation.reservedName', { name }) });
     }
     if (!FRONTMATTER_FIELD_TYPES.includes(field.type)) {
-      issues.push({ index, message: t('errors.validation.invalidType') });
+      issues.push({ index, control: 'type', message: t('errors.validation.invalidType') });
     }
     if (isEnumFieldType(field.type)) {
       const options = normalizeFieldOptions(field.options);
       if (options.length === 0) {
-        issues.push({ index, message: t('errors.validation.enumOptionsRequired') });
+        issues.push({ index, control: 'options', message: t('errors.validation.enumOptionsRequired') });
       }
       if (options.length > MAX_ENUM_OPTIONS) {
-        issues.push({ index, message: t('errors.validation.enumOptionsTooMany', { count: MAX_ENUM_OPTIONS }) });
+        issues.push({
+          index,
+          control: 'options',
+          message: t('errors.validation.enumOptionsTooMany', { count: MAX_ENUM_OPTIONS }),
+        });
       }
       if (options.some((option) => option.length > MAX_ENUM_OPTION_LENGTH)) {
-        issues.push({ index, message: t('errors.validation.enumOptionTooLong', { count: MAX_ENUM_OPTION_LENGTH }) });
+        issues.push({
+          index,
+          control: 'options',
+          message: t('errors.validation.enumOptionTooLong', { count: MAX_ENUM_OPTION_LENGTH }),
+        });
       }
       if (options.some((option) => option.includes(','))) {
-        issues.push({ index, message: t('errors.validation.enumOptionComma') });
+        issues.push({ index, control: 'options', message: t('errors.validation.enumOptionComma') });
       }
       const duplicate = options.find((option, optionIndex) => options.indexOf(option) !== optionIndex);
       if (duplicate) {
-        issues.push({ index, message: t('errors.validation.enumOptionDuplicate', { option: duplicate }) });
+        issues.push({ index, control: 'options', message: t('errors.validation.enumOptionDuplicate', { option: duplicate }) });
       }
     }
-    if (seen.has(name)) {
-      issues.push({ index, message: t('errors.validation.duplicateName', { name }) });
+    if ((nameCounts.get(name) ?? 0) > 1) {
+      issues.push({ index, control: 'name', message: t('errors.validation.duplicateName', { name }) });
     }
     const defaultIssue = validateDefaultValue(field, originals.get(name));
     if (defaultIssue) {
-      issues.push({ index, message: defaultIssue });
+      issues.push({ index, control: 'defaultValue', message: defaultIssue });
     }
-    seen.add(name);
   });
   return issues;
 }

@@ -230,7 +230,6 @@ const settings: SettingsMessages = {
   },
   toast: {
     saved: '設定を保存しました',
-    fieldInvalid: 'frontmatter フィールドに誤りがあります。先に修正してください',
     unlockUpdated: 'ロック解除方法を更新しました：{mode}',
     clearBackupsDone: 'このリポジトリのこのデバイスの下書きを消去しました',
     clearBackupsFailed: '消去に失敗しました。しばらくしてからもう一度お試しください',

@@ -238,7 +238,7 @@ test.describe('daybook content repository (mocked GitHub)', () => {
 
     // A daily draft starts with daily-only fields; post-only arrays are not shown.
     const fieldLabels = page.locator('.abs-field > span');
-    await expect(fieldLabels.filter({ hasText: /^hideHomeTitle$/ })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'hideHomeTitle', exact: true })).toBeVisible();
     await expect(fieldLabels.filter({ hasText: /^category$/ })).toBeVisible();
     await expect(fieldLabels.filter({ hasText: /^categories$/ })).toHaveCount(0);
     await expect(fieldLabels.filter({ hasText: /^keywords$/ })).toHaveCount(0);
