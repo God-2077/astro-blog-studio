@@ -7,6 +7,7 @@ import {
   DAYBOOK_AUX_PATHS,
   DAYBOOK_FIELDS,
   DAYBOOK_HIDE_FROM_OPTIONS,
+  daybookDirectory,
   daybookFieldsForPath,
   daybookKindForPath,
   isDaybookAllowlistedPath,
@@ -66,19 +67,26 @@ describe('daybook paths and fields', () => {
     }
   });
 
-  it('numbers only strict date-NN diary files, ignoring date-slug names', () => {
+  it('numbers daily files within the selected directory only', () => {
     const paths = [
-      'daily/2026-06-01-01.md',
-      'daily/2026-06-01-03.mdx',
-      'daily/2026-06-01-hello.md',
-      'daily/2026-06-01-9.md',
-      'daily/archive/2026-06-01-99.md',
-      'post/2026-06-01-50.md',
-      'daily/2026-05-31-09.md',
+      'daily/2026-06-01-88.md',
+      'daily/2026/06-01-03.mdx',
+      'daily/2026/06-01-9.md',
+      'daily/2026/06-01-hello.md',
+      'daily/2026/archive/06-01-99.md',
+      'daily/2026/05-31-09.md',
     ];
-    expect(nextDailyFilename(paths, '2026-06-01')).toBe('2026-06-01-04');
-    expect(nextDailyFilename(paths, '2026-06-02')).toBe('2026-06-02-01');
-    expect(nextDailyFilename([], '2026-06-02')).toBe('2026-06-02-01');
+    expect(nextDailyFilename(paths, '2026-06-01', 'daily/2026')).toBe('06-01-04');
+    expect(nextDailyFilename(paths, '2026-06-01', 'daily/2026/archive')).toBe('06-01-100');
+    expect(nextDailyFilename(paths, '2026-06-01', 'daily')).toBe('06-01-01');
+    expect(nextDailyFilename(paths, '2026-06-02', 'daily/2026')).toBe('06-02-01');
+  });
+
+  it('keeps relative subdirectories under the selected type', () => {
+    expect(daybookDirectory('post', '')).toBe('post');
+    expect(daybookDirectory('daily', '2026/旅行')).toBe('daily/2026/旅行');
+    for (const path of ['../post', '/root', 'a//b', 'a/./b', 'a/..', 'a\\..\\b', 'C:/tmp', 'a?'])
+      expect(daybookDirectory('daily', path)).toBeNull();
   });
 
   it('builds the initial frontmatter with the daybook schema defaults', () => {

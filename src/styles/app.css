@@ -559,6 +559,38 @@
     resize: vertical;
   }
 
+  .abs-field > .abs-daybook-dir {
+    display: flex;
+    overflow: hidden;
+    padding: 0;
+    color: var(--abs-ink);
+    font-size: 12px;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  .abs-daybook-dir > span {
+    display: grid;
+    place-items: center;
+    flex: 0 0 clamp(54px, 11vw, 72px);
+    border-right: 1px solid var(--abs-line);
+    background: var(--abs-paper-2);
+    color: var(--abs-ink-soft);
+  }
+
+  .abs-daybook-dir > input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 10px;
+    text-align: left;
+    outline: none;
+  }
+
+  .abs-daybook-dir > input::placeholder {
+    color: var(--abs-placeholder);
+  }
+
+  .abs-daybook-dir:focus-within,
   .abs-input:focus,
   .abs-select:focus,
   .abs-textarea:focus {

@@ -486,7 +486,7 @@ export function DashboardPage() {
       </aside>
 
       {isDaybook ? (
-        <DaybookNewDialog open={openDialog} onOpenChange={setDialog} model={model} />
+        <DaybookNewDialog repoKey={repoKey} open={openDialog} onOpenChange={setDialog} model={model} />
       ) : (
         <NewPostDialog open={openDialog} onOpenChange={setDialog} model={model} />
       )}

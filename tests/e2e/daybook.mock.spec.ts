@@ -202,7 +202,7 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     await expect(page.getByText('今天写点什么？')).toBeVisible({ timeout: 30_000 });
 
     // Dashboard 新建 opens the type chooser instead of the generic post dialog.
-    const newButton = page.locator('.abs-btn-primary').filter({ hasText: '新建' }).first();
+    const newButton = page.locator('.abs-btn-primary:visible').filter({ hasText: '新建' }).first();
     await expect(newButton).toBeVisible();
     await newButton.click();
     const dialog = page.getByRole('dialog');
@@ -211,30 +211,57 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     await expect(dialog.getByRole('button', { name: /^文章/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^单独页面/ })).toBeVisible();
 
+    const subdir = dialog.getByLabel('子目录');
+    const filename = dialog.getByLabel('文件名');
     // Article and standalone page use the same second dialog with fixed dirs.
     await dialog.getByRole('button', { name: /^文章/ }).click();
     await expect(dialog.getByRole('heading', { name: '新建文章' })).toBeVisible();
-    await expect(dialog.getByLabel('目录')).toHaveValue('post');
-    await expect(dialog.getByLabel('目录')).toBeDisabled();
+    await expect(dialog.locator('.abs-daybook-dir > span')).toHaveText('post');
     await expect(dialog.getByLabel('标题', { exact: true })).toBeVisible();
-    await expect(dialog.getByLabel('文件名')).toHaveValue('');
+    await expect(filename).toHaveValue('');
+    await page.setViewportSize({ width: 640, height: 829 });
+    await expect(subdir).toHaveCSS('text-align', 'left');
+    const directoryBox = await dialog.locator('.abs-daybook-dir').boundingBox();
+    const filenameBox = await filename.boundingBox();
+    expect(directoryBox?.y).toBe(filenameBox?.y);
+    expect(directoryBox?.width).toBe(filenameBox?.width);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const narrowDirectory = await dialog.locator('.abs-daybook-dir').boundingBox();
+    const narrowFilename = await filename.boundingBox();
+    expect(narrowDirectory?.x).toBe(narrowFilename?.x);
+    expect(narrowDirectory?.width).toBe(narrowFilename?.width);
+    expect(narrowFilename?.y).toBeGreaterThan(narrowDirectory?.y ?? Infinity);
+    await expect(subdir).toHaveAttribute('placeholder', '子目录');
+    await subdir.fill('my-dir');
+    await filename.fill('my-post');
+    await expect(dialog.getByText('post/my-dir/my-post.md', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '返回类型选择' }).first().click();
     await expect(dialog.getByRole('heading', { name: '新建什么？' })).toBeVisible();
 
     await dialog.getByRole('button', { name: /^单独页面/ }).click();
     await expect(dialog.getByRole('heading', { name: '新建单独页面' })).toBeVisible();
-    await expect(dialog.getByLabel('目录')).toHaveValue('pages');
-    await expect(dialog.getByLabel('目录')).toBeDisabled();
+    await expect(dialog.locator('.abs-daybook-dir > span')).toHaveText('pages');
+    await expect(subdir).toHaveValue('');
+    await subdir.fill('nested/info');
+    await filename.fill('about');
+    await expect(dialog.getByText('pages/nested/info/about.md', { exact: true })).toBeVisible();
     await expect(dialog.getByLabel('标题', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '返回类型选择' }).first().click();
 
     await dialog.getByRole('button', { name: /^日记/ }).click();
     await expect(dialog.getByRole('heading', { name: '新建日记' })).toBeVisible();
-    await expect(dialog.getByLabel('文件名')).toHaveValue(`${today}-02`);
+    const year = today.slice(0, 4);
+    const md = today.slice(5);
+    await expect(subdir).toHaveValue(year);
+    await expect(filename).toHaveValue(`${md}-01`);
+    await subdir.fill('../post');
+    await expect(dialog.getByRole('button', { name: /开始起草/ })).toBeDisabled();
+    await subdir.fill(year);
+
     await expect(dialog.getByLabel('标题（可选）', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: /开始起草/ }).click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => decodeURIComponent(page.url())).toContain(`path=daily/${today}-02.md`);
+    await expect.poll(() => decodeURIComponent(page.url())).toContain(`path=daily/${year}/${md}-01.md`);
 
     // A daily draft starts with daily-only fields; post-only arrays are not shown.
     const fieldLabels = page.locator('.abs-field > span');
@@ -250,5 +277,22 @@ test.describe('daybook content repository (mocked GitHub)', () => {
       await expect(hideFromGroup.getByRole('checkbox', { name: option })).toBeVisible();
     }
     await expect(page.getByText('home / home_rss / rss / all')).toHaveCount(0);
+    await page
+      .locator('section.abs-paper')
+      .filter({ hasText: 'FRONTMATTER' })
+      .locator('input.abs-input')
+      .first()
+      .fill('新日记');
+    await expect(page.getByText(/本机草稿已保存/).first()).toBeVisible({ timeout: 10000 });
+    await page.locator('.abs-brand').click();
+    await page.getByRole('button', { name: '离开', exact: true }).click();
+    await newButton.click();
+    await dialog.getByRole('button', { name: /^日记/ }).click();
+    await expect(filename).toHaveValue(`${md}-02`);
+    await subdir.fill(`${year}/travel`);
+    await expect(filename).toHaveValue(`${md}-01`);
+    await filename.fill('travel');
+    await subdir.fill(year);
+    await expect(filename).toHaveValue('travel');
   });
 });

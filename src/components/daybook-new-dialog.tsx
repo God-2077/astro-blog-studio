@@ -1,17 +1,25 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, FileText, Newspaper, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { filenameIssueMessage } from '@/components/new-post-dialog';
 import { Field } from '@/components/ui';
 import { useParkPendingDraft } from '@/hooks/use-pending-draft';
-import { buildDaybookDocument, DAYBOOK_DIRS, DAYBOOK_KINDS, type DaybookKind, nextDailyFilename } from '@/lib/daybook/model';
+import {
+  buildDaybookDocument,
+  DAYBOOK_DIRS,
+  DAYBOOK_KINDS,
+  type DaybookKind,
+  daybookDirectory,
+  nextDailyFilename,
+} from '@/lib/daybook/model';
 import { type TFunction, useT } from '@/lib/i18n/react';
 import { renderCommitMessage, resolveCommitTitle } from '@/lib/paths/commit-message';
 import { resolveManualFilename, resolveTitleFilename } from '@/lib/paths/filename';
 import { joinPath } from '@/lib/paths/paths';
 import type { TreeModel } from '@/lib/tree/model';
 import { formatInTimeZone } from '@/lib/utils/date';
+import { useDrafts } from '@/stores/drafts';
 import { usePendingPost } from '@/stores/pending-post';
 import { useSettings } from '@/stores/settings';
 
@@ -43,9 +51,11 @@ export function DaybookNewDialog({
   open,
   onOpenChange,
   model,
+  repoKey,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  repoKey: string;
   model: TreeModel | null;
 }) {
   const t = useT();
@@ -56,7 +66,19 @@ export function DaybookNewDialog({
   const [step, setStep] = useState<'choose' | 'create'>('choose');
   const [kind, setKind] = useState<DaybookKind | null>(null);
   const [title, setTitle] = useState('');
-  const [filename, setFilename] = useState('');
+  const [manualFilename, setFilename] = useState<string | null>(null);
+  const [subdir, setSubdir] = useState('');
+  const drafts = useDrafts();
+  const pendingPath = usePendingPost((state) => state.draft?.path);
+  const ready = model && drafts.repoKey === repoKey && drafts.status === 'ready';
+  const occupied = useMemo(() => {
+    const paths = new Set<string>();
+    if (!open) return paths;
+    for (const file of model?.files ?? []) paths.add(file.path);
+    for (const draft of drafts.items) if (draft.repoKey === repoKey) paths.add(draft.path);
+    if (pendingPath) paths.add(pendingPath);
+    return paths;
+  }, [open, model, drafts.items, pendingPath, repoKey]);
   const [error, setError] = useState<string | null>(null);
   const [parking, setParking] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -71,7 +93,7 @@ export function DaybookNewDialog({
     setStep('choose');
     setKind(null);
     setTitle('');
-    setFilename('');
+    setFilename(null);
     setError(null);
   }, [open]);
 
@@ -87,29 +109,25 @@ export function DaybookNewDialog({
     setStep('create');
     setTitle('');
     setError(null);
-    setFilename(
-      next === 'daily'
-        ? nextDailyFilename(
-            model.files.map((file) => file.path),
-            day,
-          )
-        : '',
-    );
+    setSubdir(next === 'daily' ? day.slice(0, 4) : '');
+    setFilename(null);
   };
 
   const back = (): void => {
     setStep('choose');
     setKind(null);
     setTitle('');
-    setFilename('');
+    setFilename(null);
     setError(null);
   };
 
+  const directory = kind ? daybookDirectory(kind, subdir) : null;
+  const filename = manualFilename ?? (kind === 'daily' && directory ? nextDailyFilename(occupied, day, directory) : '');
   const usesTitle = kind !== null && kind !== 'daily' && filename.trim().length === 0;
   const resolution = usesTitle ? resolveTitleFilename(title) : resolveManualFilename(filename);
   const finalFile = resolution.filename;
-  const path = kind && finalFile ? joinPath(DAYBOOK_DIRS[kind], finalFile) : '';
-  const collision = Boolean(path && model?.files.some((file) => file.path === path));
+  const path = directory && finalFile ? joinPath(directory, finalFile) : '';
+  const collision = Boolean(path && occupied.has(path));
   const unsupported = resolution.unsupportedSuffix;
   const messageTitle = title.trim() || (finalFile ? resolveCommitTitle('', path) : undefined);
   const message = renderCommitMessage(settings.commit.create, {
@@ -121,14 +139,11 @@ export function DaybookNewDialog({
 
   const liveIssue = !usesTitle && filename.trim().length > 0 ? resolution.issue : null;
   const liveError = liveIssue ? filenameIssueMessage(liveIssue, t) : unsupported ? t('dialogs.daybook.unsupportedFile') : null;
-  const shownError = error ?? liveError;
+  const shownError = drafts.error ?? (kind && !directory ? t('dialogs.daybook.invalidSubdir') : (error ?? liveError));
 
   const handleCreate = async (): Promise<void> => {
-    if (parking || !kind) return;
-    if (!model) {
-      setError(t('dialogs.daybook.indexLoading'));
-      return;
-    }
+    if (parking || !kind || !directory || !ready) return;
+
     if (kind !== 'daily' && !title.trim()) {
       setError(t('shell.newPost.errors.titleRequired'));
       return;
@@ -207,7 +222,7 @@ export function DaybookNewDialog({
                       type="button"
                       className="flex w-full items-center gap-3 rounded-xl border border-line bg-paper-2 px-3.5 py-3 text-left transition-colors hover:border-edge enabled:hover:bg-blush-2/40 disabled:cursor-not-allowed disabled:opacity-50"
                       onClick={() => begin(option)}
-                      disabled={!model}
+                      disabled={!ready}
                     >
                       <Icon aria-hidden className="size-4 shrink-0 text-sakura" />
                       <span className="min-w-0 flex-1">
@@ -221,9 +236,9 @@ export function DaybookNewDialog({
                   );
                 })}
               </div>
-              {!model ? (
+              {!ready ? (
                 <p className="mt-3 rounded-lg border border-dashed border-line bg-paper-2 px-3 py-2 text-[10.5px] text-muted">
-                  {t('dialogs.daybook.indexLoading')}
+                  {drafts.error ?? t('dialogs.daybook.indexLoading')}
                 </p>
               ) : null}
               <div className="mt-5 flex items-center justify-end">
@@ -249,11 +264,19 @@ export function DaybookNewDialog({
                     aria-required={kind === 'daily' ? undefined : true}
                   />
                 </Field>
-                <Field
-                  label={t('shell.newPost.dirLabel')}
-                  hint={<span className="font-mono">{t('dialogs.daybook.fixedDirHint')}</span>}
-                >
-                  <input className="abs-input font-mono text-[11px]" value={DAYBOOK_DIRS[kind]} disabled readOnly />
+                <Field label={t('shell.newPost.dirLabel')}>
+                  <span className="abs-input abs-daybook-dir">
+                    <span>{DAYBOOK_DIRS[kind]}</span>
+                    <input
+                      aria-label={t('dialogs.daybook.subdir')}
+                      placeholder={t('dialogs.daybook.subdir')}
+                      value={subdir}
+                      onChange={(event) => {
+                        setSubdir(event.target.value);
+                        setError(null);
+                      }}
+                    />
+                  </span>
                 </Field>
                 <Field
                   label={t('shell.newPost.filenameLabel')}
@@ -306,7 +329,7 @@ export function DaybookNewDialog({
                     type="button"
                     className="abs-btn abs-btn-primary h-8 text-[11px]"
                     onClick={() => void handleCreate()}
-                    disabled={parking || !model}
+                    disabled={parking || !ready || !directory}
                   >
                     <FilePlus2 aria-hidden className="size-3.5" />
                     {parking ? t('shell.newPost.parking') : t('shell.newPost.start')}

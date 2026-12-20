@@ -46,9 +46,11 @@ const dialogs: DialogsMessages = {
     createTitlePage: '単独ページを作成',
     typeLabel: '種類',
     titleOptional: 'タイトル（任意）',
-    filenameAutoHint: 'インデックスにあるその日の番号から自動入力',
+    filenameAutoHint: 'このフォルダーの当日のファイルと下書きから自動採番',
     indexLoading: 'ファイルツリーを読み込み中です。しばらくしてからお試しください。',
-    fixedDirHint: 'daybook の保存先は固定です',
+    fixedDirHint: '固定の保存先にサブディレクトリを追加できます。階層は / で区切ります',
+    subdir: 'サブディレクトリ',
+    invalidSubdir: '空の階層、無効な文字、. や .. を含まない相対パスを入力してください',
     unsupportedFile: 'daybook は .md / .mdx ファイルのみ対応しています。',
   },
   missingToken: {

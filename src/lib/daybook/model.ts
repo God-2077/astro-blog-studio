@@ -1,6 +1,7 @@
 import type { FrontmatterField } from '@/lib/frontmatter/fields';
 import { serializeFieldLines } from '@/lib/markdown/document';
-import { basename, dirname, isMarkdownFile, normalizeRepoPath } from '@/lib/paths/paths';
+import { resolveManualFilename } from '@/lib/paths/filename';
+import { basename, dirname, isMarkdownFile, joinPath, normalizeRepoPath } from '@/lib/paths/paths';
 import { padNumber } from '@/lib/utils/date';
 
 export const DAYBOOK_KINDS = ['daily', 'post', 'page'] as const;
@@ -97,18 +98,23 @@ export function isDaybookAllowlistedPath(path: string, extensions: readonly stri
   return isDaybookContentPath(normalized, extensions);
 }
 
-const DAILY_FILE_RE = /^(\d{4}-\d{2}-\d{2})-(\d{2,})\.(?:md|mdx)$/i;
+export function daybookDirectory(kind: DaybookKind, input: string): string | null {
+  const subdir = input.trim();
+  if (!subdir) return DAYBOOK_DIRS[kind];
+  const parts = subdir.replaceAll('\\', '/').split('/');
+  if (parts.some((part) => part !== part.trim() || resolveManualFilename(part).issue)) return null;
+  return joinPath(DAYBOOK_DIRS[kind], subdir);
+}
 
-/**
- * Next diary sequence for a date. Only direct daily/ files named
- * YYYY-MM-DD-NN count; older date-slug files are ignored so the sequence starts
- * at 01, and the number has at least two digits.
- */
-export function nextDailyFilename(paths: readonly string[], date: string): string {
+const DAILY_FILE_RE = /^(\d{2}-\d{2})-(\d{2,})\.(?:md|mdx)$/i;
+
+// 仅统计目标目录直属的当日日记，旧格式不参与编号。
+export function nextDailyFilename(paths: Iterable<string>, day: string, directory: string): string {
+  const date = day.slice(5);
   let max = 0;
   for (const path of paths) {
     const normalized = normalizeRepoPath(path);
-    if (dirname(normalized) !== DAYBOOK_DIRS.daily) continue;
+    if (dirname(normalized) !== directory) continue;
     const match = DAILY_FILE_RE.exec(basename(normalized));
     if (!match || match[1] !== date) continue;
     const value = Number(match[2]);

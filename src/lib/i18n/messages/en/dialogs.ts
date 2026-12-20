@@ -46,9 +46,11 @@ const dialogs: DialogsMessages = {
     createTitlePage: 'New standalone page',
     typeLabel: 'Type',
     titleOptional: 'Title (optional)',
-    filenameAutoHint: 'Filled from the day’s existing numbers in the index',
+    filenameAutoHint: 'Numbered using today’s files and drafts in this folder',
     indexLoading: 'The file tree is still loading; try again in a moment.',
-    fixedDirHint: 'daybook directories are fixed',
+    fixedDirHint: 'Optionally add a subdirectory under the fixed folder. Separate levels with /.',
+    subdir: 'Subdirectory',
+    invalidSubdir: 'Enter a relative path without empty segments, invalid characters, . or ..',
     unsupportedFile: 'daybook only supports .md / .mdx files.',
   },
   missingToken: {

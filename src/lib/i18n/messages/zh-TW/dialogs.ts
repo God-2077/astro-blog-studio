@@ -45,9 +45,11 @@ const dialogs: DialogsMessages = {
     createTitlePage: '新增單獨頁面',
     typeLabel: '類型',
     titleOptional: '標題（選填）',
-    filenameAutoHint: '依索引裡當天既有的編號自動填入',
+    filenameAutoHint: '依目前目錄的當日檔案和草稿自動編號',
     indexLoading: '檔案樹還在讀取，請稍後再試。',
-    fixedDirHint: 'daybook 的存放目錄固定',
+    fixedDirHint: '可在固定目錄下填寫子目錄，多層用 / 分隔',
+    subdir: '子目錄',
+    invalidSubdir: '請輸入相對子目錄，不可包含空路徑段、非法字元、. 或 ..',
     unsupportedFile: 'daybook 只支援 .md / .mdx 檔案。',
   },
   missingToken: {

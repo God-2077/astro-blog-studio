@@ -45,9 +45,11 @@ const dialogs = {
     createTitlePage: '新建单独页面',
     typeLabel: '类型',
     titleOptional: '标题（可选）',
-    filenameAutoHint: '按索引里当天已有的编号自动填写',
+    filenameAutoHint: '按当前目录的当日文件和草稿自动编号',
     indexLoading: '文件树还在读取，稍后再试。',
-    fixedDirHint: 'daybook 的存放目录固定',
+    fixedDirHint: '可在固定目录下填写子目录，多层用 / 分隔',
+    subdir: '子目录',
+    invalidSubdir: '请输入相对子目录，不能包含空路径段、非法字符、. 或 ..',
     unsupportedFile: 'daybook 只支持 .md / .mdx 文件。',
   },
   missingToken: {
