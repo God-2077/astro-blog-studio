@@ -46,6 +46,8 @@ export interface PasswordWrap extends WrappedKey {
 export interface VaultPayload {
   v: 1;
   kdf: { name: 'PBKDF2-SHA256'; iterations: number };
+  /** 仅明文免密使用，不能与任何密钥包装共存。 */
+  plainDataKey?: string;
   device?: DeviceWrap;
   password?: PasswordWrap;
   /** Legacy single-PAT envelope, migrated to `tokens` after the first unlock. */
@@ -127,6 +129,9 @@ export function clearVault(): void {
  */
 export function vaultModeOf(payload: VaultPayload | null): VaultModeState | null {
   if (!payload) return null;
+  if (Object.hasOwn(payload, 'plainDataKey')) {
+    return payload.device || payload.password ? null : 'plaintext';
+  }
   const hasDevice = Boolean(payload.device);
   const hasPassword = Boolean(payload.password);
   if (hasDevice && hasPassword) return 'legacy-mixed';
@@ -228,13 +233,14 @@ async function buildPayload(input: BuildPayloadInput): Promise<VaultPayload> {
     // wrap: no credential can unwrap the data key without the other factor.
     const deviceId = await getDeviceId();
     password = await wrapWithPassword(input.dataKey, input.password as string, true, deviceId.id, input.iterations);
-  } else {
+  } else if (input.mode === 'password') {
     password = await wrapWithPassword(input.dataKey, input.password as string, false, undefined, input.iterations);
   }
 
   return {
     v: 1,
     kdf: { name: 'PBKDF2-SHA256', iterations: input.iterations },
+    ...(input.mode === 'plaintext' ? { plainDataKey: bytesToBase64(input.dataKey) } : {}),
     ...(device ? { device } : {}),
     ...(password ? { password } : {}),
     ...(Object.keys(tokens).length > 0 ? { tokens } : {}),
@@ -370,6 +376,20 @@ async function decryptSecrets(payload: VaultPayload, dataKey: Uint8Array): Promi
 
 async function secretsFromDataKey(payload: VaultPayload, dataKey: Uint8Array): Promise<VaultSecrets> {
   return { ...(await decryptSecrets(payload, dataKey)), dataKey };
+}
+
+export async function unlockPlaintext(payload: VaultPayload): Promise<VaultSecrets> {
+  try {
+    if (vaultModeOf(payload) === 'plaintext' && typeof payload.plainDataKey === 'string') {
+      const key = base64ToBytes(payload.plainDataKey);
+      if (key.length === 32 && bytesToBase64(key) === payload.plainDataKey) {
+        return await secretsFromDataKey(payload, key);
+      }
+    }
+  } catch {
+    // 编码错误、密钥错误或令牌损坏都保留原保险库，交给恢复页处理。
+  }
+  throw new VaultError('CORRUPT', t('errors.vault.plainCorrupt'));
 }
 
 function fingerprintChangedMessage(payload: VaultPayload): string {

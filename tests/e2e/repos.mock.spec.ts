@@ -629,3 +629,77 @@ test.describe('content root at the repository root (mocked GitHub)', () => {
     await expect(page.locator('.abs-preview')).toContainText('根目录正文');
   });
 });
+
+test('plaintext mode opens directly, preserves the vault across mode changes and handles corruption', async ({ page }) => {
+  const state: RepoMockState = { patA: 'mock-plain', patB: '', authSeen: new Map(), graphqlCalls: new Map() };
+  await page.route('https://api.github.com/**', installGitHubMock(state));
+  await page.goto('/');
+  await expect(page.getByRole('radio', { name: '设备指纹', exact: true })).toBeChecked();
+  await page.locator('input[placeholder="github_pat_…"]').fill(state.patA);
+  await page.locator('input[placeholder*="God-2077"]').fill(repoA);
+  const plain = page.getByRole('radio', { name: '明文免密' });
+  await plain.check();
+  await expect(page.getByRole('note').filter({ hasText: '数据密钥以明文' })).toBeVisible();
+  await expect(page.getByPlaceholder('设置一个密码')).toHaveCount(0);
+  await page.getByRole('button', { name: /连接仓库/ }).click();
+  await expect(page.getByText('今天写点什么？')).toBeVisible();
+  const lock = page.getByRole('button', { name: '锁定', exact: true });
+  await expect(lock).toHaveCount(0);
+  const navigations: string[] = [];
+  page.on('framenavigated', (frame) => navigations.push(frame.url()));
+  await page.reload();
+  await expect(page.getByText('今天写点什么？')).toBeVisible();
+  expect(navigations.some((url) => url.includes('#/unlock'))).toBe(false);
+  await page.locator('.abs-topbar').getByRole('link', { name: '设置', exact: true }).click();
+  await expect(plain).toBeChecked();
+  await expect(page.getByText(/自动锁定（分钟/)).toHaveCount(0);
+  await expect(page.getByText('立即锁定')).toHaveCount(0);
+  await page.getByRole('button', { name: '导出配置', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('文件包含明文 PAT')).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: '继续导出' }).click();
+  const exported = await readDownloadedJson<{ tokens: Record<string, string> }>(await downloading);
+  expect(exported.tokens[repoA] === state.patA).toBe(true);
+  expect(
+    await page.evaluate((json) => {
+      const raw = localStorage.getItem('abs.vault.v1') ?? '';
+      const key = JSON.parse(raw).plainDataKey;
+      return Boolean(key) && !json.includes(key);
+    }, JSON.stringify(exported)),
+  ).toBe(true);
+  await page.getByRole('radio', { name: '密码', exact: true }).check();
+  await page.getByPlaceholder('输入新密码').fill(password);
+  const update = page.getByRole('button', { name: '更新解锁方式' });
+  await update.click();
+  await expect(lock).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/#\/unlock/);
+  await page.locator('input[type="password"]').fill(password);
+  await page.getByRole('button', { name: '揭开封印' }).click();
+  await plain.check();
+  await update.click();
+  await expect(lock).toHaveCount(0);
+  await page.reload();
+  await expect(plain).toBeChecked();
+  await page.evaluate(() => {
+    const payload = JSON.parse(localStorage.getItem('abs.vault.v1') ?? '');
+    localStorage.setItem('abs.vault.v1', JSON.stringify({ ...payload, plainDataKey: 'invalid' }));
+  });
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('无法用本机密钥');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('abs.vault.v1') ?? '').plainDataKey === 'invalid')).toBe(
+    true,
+  );
+});
+
+test('plaintext warning fits the mobile setup page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('radio', { name: '明文免密' }).check();
+  const warning = page.getByRole('note').filter({ hasText: '数据密钥以明文' });
+  await expect(warning).toBeVisible();
+  expect(
+    await warning.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth && el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+});

@@ -39,6 +39,8 @@ const errors: ErrorMessages = {
     repoTokenCorrupt: '保管庫内のリポジトリトークンが壊れています。保管庫をリセットして PAT を再入力してください。',
     tokenCorrupt: '保管庫内のトークンが壊れています。保管庫をリセットして PAT を再入力してください。',
     noUsableToken: '保管庫に使えるリポジトリトークンがありません。保管庫をリセットして PAT を再入力してください。',
+    plainCorrupt:
+      'この端末のキーで保管庫を開けません。サイトデータを確認し、復元できない場合は保管庫をリセットして PAT を再入力してください。',
     fingerprintChanged: 'デバイス指紋が変わりました。パスワードでロック解除するか、再バインドしてください。',
     fingerprintChangedNoPassword:
       'デバイス指紋が変わり、自動でロック解除できません。保管庫をリセットして PAT を再入力してください。',

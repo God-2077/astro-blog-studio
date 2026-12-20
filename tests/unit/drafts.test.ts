@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { createStore, get as idbGet, set as idbSet } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type BackupRecord, restoreToEditorState } from '@/lib/backup/model';
-import { clearAllBackups, writeBackup } from '@/lib/backup/store';
+import { clearAllBackups, dropBackupMemory, readBackup, writeBackup } from '@/lib/backup/store';
+import { clearAllContent, createContentStorage, dropContentMemory } from '@/lib/content/storage';
 import { mergeDraftBox } from '@/lib/drafts/box';
 import { isDraftEnvelope } from '@/lib/drafts/envelope';
 import {
@@ -26,6 +27,7 @@ import {
   removeDraft,
   writeDraft,
 } from '@/lib/drafts/store';
+import { clearVault, createVaultWithTokens, rewrapVault, unlockPlaintext, unlockWithPassword } from '@/lib/vault/keystore';
 import { vaultSession } from '@/lib/vault/session';
 
 const REPO_KEY = 'demo:God-2077/astro-blog-content@main';
@@ -428,4 +430,43 @@ describe('capturePendingDraft', () => {
     expect(draft.title).toBe('初稿');
     expect(draft.state.form).toEqual({ title: '初稿' });
   });
+});
+
+it('reads existing live drafts, backups and cached articles after entering and leaving plaintext mode', async () => {
+  const tokens = { 'god-2077/astro-blog-content': 'mock-token' };
+  const password = 'mock-password';
+  const draft = makeDraft({ repoKey: LIVE_KEY, savedAt: Date.now() });
+  const backup = draftToBackup(draft);
+  const storage = createContentStorage(LIVE_KEY, 'live');
+  const file = { path: PATH, text: TEXT, sha: 'sha-old', size: TEXT.length };
+  try {
+    const { dataKey } = await createVaultWithTokens({ tokens, mode: 'password', password, iterations: 1000 });
+    vaultSession.set(null, dataKey, tokens);
+    await writeDraft(draft);
+    await writeBackup(backup);
+    await storage.saveFiles([file]);
+    await storage.saveMeta({
+      version: 1,
+      repoKey: LIVE_KEY,
+      treeSha: 'tree',
+      signature: 'src',
+      savedAt: Date.now(),
+      files: [{ path: PATH, sha: file.sha, chars: TEXT.length }],
+    });
+    for (const mode of ['plaintext', 'password'] as const) {
+      const payload = await rewrapVault({ tokens, dataKey, mode, password, iterations: 1000 });
+      vaultSession.clear();
+      dropContentMemory();
+      dropDraftMemory();
+      dropBackupMemory();
+      const restored = mode === 'plaintext' ? await unlockPlaintext(payload) : await unlockWithPassword(payload, password);
+      vaultSession.set(null, restored.dataKey, restored.tokens);
+      expect(await readDraft(LIVE_KEY, PATH)).toEqual(draft);
+      expect(await readBackup(LIVE_KEY, PATH)).toEqual(backup);
+      expect((await storage.load())?.files.get(PATH)?.text).toBe(TEXT);
+    }
+  } finally {
+    clearVault();
+    await clearAllContent();
+  }
 });

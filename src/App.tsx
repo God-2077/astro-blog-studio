@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AppShell } from '@/components/app-shell';
 import { dismissConfirm } from '@/components/confirm-toast';
@@ -10,6 +10,7 @@ import { ProtectedLayout } from '@/components/protected-layout';
 import { PwaUpdate } from '@/components/pwa-update';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Spinner } from '@/components/ui';
+import { isDemoRequested } from '@/lib/gateway/context';
 import { useT } from '@/lib/i18n/react';
 import { DashboardPage } from '@/pages/dashboard';
 import { SettingsPage } from '@/pages/settings';
@@ -30,6 +31,17 @@ function DismissConfirmOnNavigate(): null {
     dismissConfirm();
   }, [location.pathname, location.search]);
   return null;
+}
+
+/** 路由跳转之前恢复明文模式会话，保留深链。失败后显示恢复页，不循环重试。 */
+function VaultStartup() {
+  const location = useLocation();
+  const pending = useVault((state) => state.status === 'locked' && state.mode === 'plaintext' && !state.error);
+  const skip = isDemoRequested() && location.pathname !== '/unlock' && location.pathname !== '/setup';
+  useEffect(() => {
+    if (pending && !skip) void useVault.getState().unlockPlain();
+  }, [pending, skip]);
+  return pending && !skip ? null : <Outlet />;
 }
 
 export function App() {
@@ -62,29 +74,31 @@ export function App() {
           <HashRouter>
             <DismissConfirmOnNavigate />
             <Routes>
-              <Route path="/setup" element={<SetupPage />} />
-              <Route path="/unlock" element={<UnlockPage />} />
-              <Route element={<ProtectedLayout />}>
-                <Route element={<AppShell />}>
-                  <Route index element={<DashboardPage />} />
-                  <Route
-                    path="edit"
-                    element={
-                      <Suspense
-                        fallback={
-                          <div className="abs-paper p-6">
-                            <Spinner label={t('common.loadingEditor')} />
-                          </div>
-                        }
-                      >
-                        <EditorPage />
-                      </Suspense>
-                    }
-                  />
-                  <Route path="settings" element={<SettingsPage />} />
+              <Route element={<VaultStartup />}>
+                <Route path="/setup" element={<SetupPage />} />
+                <Route path="/unlock" element={<UnlockPage />} />
+                <Route element={<ProtectedLayout />}>
+                  <Route element={<AppShell />}>
+                    <Route index element={<DashboardPage />} />
+                    <Route
+                      path="edit"
+                      element={
+                        <Suspense
+                          fallback={
+                            <div className="abs-paper p-6">
+                              <Spinner label={t('common.loadingEditor')} />
+                            </div>
+                          }
+                        >
+                          <EditorPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route path="settings" element={<SettingsPage />} />
+                  </Route>
                 </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </HashRouter>
           <Toaster

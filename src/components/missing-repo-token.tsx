@@ -17,6 +17,7 @@ import { useVault } from '@/stores/vault';
  */
 export function MissingRepoToken({ repo }: { repo: RepoConfig }) {
   const t = useT();
+  const canLock = useVault((state) => state.mode !== 'plaintext');
   const navigate = useNavigate();
   const location = useLocation();
   const [token, setToken] = useState('');
@@ -105,10 +106,12 @@ export function MissingRepoToken({ repo }: { repo: RepoConfig }) {
             </>
           )}
         </button>
-        <button type="button" className="abs-btn abs-btn-ghost mt-2 text-[10.5px]" onClick={() => void lock()}>
-          <LockKeyhole aria-hidden className="size-3" />
-          {t('dialogs.missingToken.lock')}
-        </button>
+        {canLock ? (
+          <button type="button" className="abs-btn abs-btn-ghost mt-2 text-[10.5px]" onClick={() => void lock()}>
+            <LockKeyhole aria-hidden className="size-3" />
+            {t('dialogs.missingToken.lock')}
+          </button>
+        ) : null}
       </div>
     </div>
   );

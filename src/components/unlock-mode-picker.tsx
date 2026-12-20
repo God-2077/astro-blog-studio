@@ -54,12 +54,12 @@ export function UnlockModePicker({ value, onChange, disabled, hideLegend }: Unlo
         })}
       </div>
 
-      {value === 'two-factor' ? (
+      {value === 'two-factor' || value === 'plaintext' ? (
         <p
           className="mt-2 rounded-lg border border-danger/30 bg-[var(--abs-danger-surface)] px-3 py-2 text-[10.5px] leading-relaxed text-danger"
           role="note"
         >
-          {t('unlock.modePicker.twoFactorWarning')}
+          {t(value === 'plaintext' ? 'unlock.modePicker.plainWarning' : 'unlock.modePicker.twoFactorWarning')}
         </p>
       ) : null}
     </fieldset>

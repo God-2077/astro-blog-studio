@@ -45,7 +45,7 @@ const setup: SetupMessages = {
   createToken: 'Create a fine-grained token ↗',
   storage: {
     title: 'How tokens are stored',
-    body: 'Each repository’s PAT is wrapped in AES-GCM under one shared data key, which is itself wrapped by a key derived from the device fingerprint or password via PBKDF2. With two-factor, both the password and the fingerprint feed the derivation, and neither alone is enough. Tokens exist only as ciphertext in localStorage and never enter a network request before unlock.',
+    body: 'Each repository PAT is encrypted separately with AES-GCM using one shared data key. Plaintext key mode stores this key directly. Other modes protect it with a device fingerprint, a password, or both.',
     note: 'The device fingerprint is not a secret; the password is the real security boundary. After changing devices or fingerprints, two-factor can only be recovered by resetting the vault.',
   },
   blog: {

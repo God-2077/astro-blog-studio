@@ -28,6 +28,7 @@ const common: CommonMessages = {
     device: { label: '裝置指紋', hint: '本機自動解鎖，重新整理後直接開啟；共用電腦不建議。', autoLabel: '裝置指紋自動解鎖' },
     password: { label: '密碼', hint: '每次新分頁輸入密碼；不綁定裝置，換裝置也能用。' },
     twoFactor: { label: '密碼 + 裝置雙因子', hint: '密碼與本機指紋必須同時相符；任一遺失只能重設保險庫。' },
+    plaintext: { label: '明文免密', hint: '開啟即可使用，無需密碼或裝置指紋，無法鎖定。' },
     legacy: '舊版：密碼或裝置指紋',
     none: '未設定',
   },

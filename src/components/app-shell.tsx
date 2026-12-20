@@ -160,7 +160,7 @@ export function AppShell() {
               <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-sakura" />
             </button>
           ) : null}
-          {mode === 'live' ? (
+          {mode === 'live' && vaultMode === 'plaintext' ? null : mode === 'live' ? (
             <button
               type="button"
               className="abs-icon-btn"

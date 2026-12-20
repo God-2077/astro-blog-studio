@@ -28,6 +28,7 @@ const common = {
     device: { label: '设备指纹', hint: '本机自动解锁，刷新后直接打开；共用电脑不建议。', autoLabel: '设备指纹自动解锁' },
     password: { label: '密码', hint: '每次新标签页输入密码；不绑定设备，换设备也能用。' },
     twoFactor: { label: '密码 + 设备双因子', hint: '密码与本机指纹必须同时匹配；任一丢失只能重置保险库。' },
+    plaintext: { label: '明文免密', hint: '打开即用，无需密码或设备指纹，无法锁定。' },
     legacy: '旧版：密码或设备指纹',
     none: '未配置',
   },

@@ -38,6 +38,7 @@ const errors = {
     repoTokenCorrupt: '保险库中的仓库令牌已损坏，请重置保险库后重新输入 PAT。',
     tokenCorrupt: '保险库中的令牌已损坏，请重置保险库后重新输入 PAT。',
     noUsableToken: '保险库中没有可用的仓库令牌，请重置保险库后重新输入 PAT。',
+    plainCorrupt: '无法用本机密钥打开保险库。请先检查站点数据，无法恢复时再重置保险库并重新输入 PAT。',
     fingerprintChanged: '设备指纹已变化，请用密码解锁或重新绑定。',
     fingerprintChangedNoPassword: '设备指纹已变化，无法自动解锁。请重置保险库并重新输入 PAT。',
     noPassword: '没有设置密码',

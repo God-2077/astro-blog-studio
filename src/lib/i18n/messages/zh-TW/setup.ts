@@ -45,7 +45,7 @@ const setup: SetupMessages = {
   createToken: '建立 fine-grained token ↗',
   storage: {
     title: '權杖怎麼儲存',
-    body: '每個儲存庫的 PAT 分別用 AES-GCM 封裝，共用同一個資料金鑰；資料金鑰再由裝置指紋或密碼經 PBKDF2 衍生的金鑰包裝。雙因子時密碼與指紋會一起參與衍生，兩者缺一不可。權杖只以密文存在 localStorage，解鎖前不會進入網路請求。',
+    body: '每個儲存庫的 PAT 分別用 AES-GCM 加密，共用一個資料金鑰。明文免密模式直接儲存該金鑰，其他模式以裝置指紋、密碼或兩者共同保護它。',
     note: '裝置指紋不是秘密；密碼才是真正的安全邊界。換裝置或指紋變更後，雙因子只能重設保險庫。',
   },
   blog: {

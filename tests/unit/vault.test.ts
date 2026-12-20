@@ -52,6 +52,46 @@ afterEach(async () => {
 });
 
 describe('vault unlock modes', () => {
+  it.each(['device', 'password', 'two-factor'] as const)(
+    'round trips %s through plaintext without rotating the key',
+    async (mode) => {
+      const vault = await freshVault();
+      const tokens = { [repoKey]: token, [repoKeyB]: tokenB };
+      const { dataKey, payload } = await vault.createVaultWithTokens({ tokens, mode, password, iterations: 1000 });
+      expect(payload).not.toHaveProperty('plainDataKey');
+      const plain = await vault.rewrapVault({ tokens, dataKey, mode: 'plaintext' });
+      expect(vault.vaultModeOf(plain)).toBe('plaintext');
+      expect(plain).not.toHaveProperty('device');
+      expect(plain).not.toHaveProperty('password');
+      const raw = localStorage.getItem(vault.VAULT_STORAGE_KEY) ?? '';
+      expect(raw.includes(token) || raw.includes(tokenB)).toBe(false);
+      const restored = await vault.unlockPlaintext(JSON.parse(raw));
+      expect(restored.dataKey).toEqual(dataKey);
+      expect(restored.tokens).toEqual(tokens);
+      const protectedVault = await vault.rewrapVault({ ...restored, mode, password, iterations: 1000 });
+      expect(vault.loadVault()).not.toHaveProperty('plainDataKey');
+      expect(vault.vaultModeOf(protectedVault)).toBe(mode);
+      const secrets =
+        mode === 'device'
+          ? await vault.unlockWithDevice(protectedVault)
+          : await vault.unlockWithPassword(protectedVault, password);
+      expect(secrets.dataKey).toEqual(dataKey);
+      expect(secrets.tokens).toEqual(tokens);
+      await expect(vault.unlockPlaintext({ ...protectedVault, plainDataKey: plain.plainDataKey })).rejects.toMatchObject({
+        code: 'CORRUPT',
+      });
+    },
+  );
+
+  it('rejects corrupt plaintext keys without changing storage', async () => {
+    const vault = await freshVault();
+    const { payload } = await vault.createVault({ repoKey, token, mode: 'plaintext' });
+    for (const plainDataKey of ['!', 'AA==', bytesToBase64(new Uint8Array(32))]) {
+      await expect(vault.unlockPlaintext({ ...payload, plainDataKey })).rejects.toMatchObject({ code: 'CORRUPT' });
+    }
+    expect(vault.loadVault()).toEqual(payload);
+  });
+
   it('stores the first PAT under a repository key and never exposes plaintext', async () => {
     const vault = await freshVault();
     const { payload } = await vault.createVault({ repoKey, token, mode: 'password', password, iterations: 1000 });

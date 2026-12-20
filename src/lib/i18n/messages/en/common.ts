@@ -35,6 +35,7 @@ const common: CommonMessages = {
       label: 'Password + device two-factor',
       hint: 'The password and the fingerprint of this device must both match; if either is lost, the vault can only be reset.',
     },
+    plaintext: { label: 'Plaintext key', hint: 'Open directly without a password or device fingerprint. Locking is disabled.' },
     legacy: 'Legacy: password or device fingerprint',
     none: 'Not configured',
   },

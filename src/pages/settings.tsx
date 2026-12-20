@@ -130,7 +130,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
   const [newPassword, setNewPassword] = useState('');
   const [unlockMode, setUnlockMode] = useState<VaultMode>(() => {
     const current = useVault.getState().mode;
-    if (current === 'password' || current === 'two-factor') return current;
+    if (current === 'password' || current === 'two-factor' || current === 'plaintext') return current;
     if (current === 'legacy-mixed') return 'two-factor';
     return 'device';
   });
@@ -1022,7 +1022,13 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
                 {t('settings.security.title')}
               </>
             }
-            meta={isDemo ? t('settings.mode.demo') : t('settings.security.encrypted')}
+            meta={
+              isDemo
+                ? t('settings.mode.demo')
+                : vault.mode === 'plaintext'
+                  ? vaultModeLabel(vault.mode)
+                  : t('settings.security.encrypted')
+            }
           >
             <p className="mt-1 break-all font-mono text-[9px] text-muted">
               {t('settings.security.tokens', {
@@ -1035,17 +1041,21 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
                 <strong className="text-ink">{vaultModeLabel(vault.mode)}</strong>
               </p>
             ) : null}
-            <Field label={t('settings.security.autoLock')} className="mt-2">
-              <input
-                className="abs-input"
-                type="number"
-                min={0}
-                max={240}
-                value={autoLockMinutes}
-                onChange={(event) => setAutoLockMinutes(event.target.value)}
-              />
-            </Field>
-            <p className="mt-1 text-[10px] leading-relaxed text-muted">{t('settings.security.autoLockHint')}</p>
+            {isDemo || vault.mode !== 'plaintext' ? (
+              <>
+                <Field label={t('settings.security.autoLock')} className="mt-2">
+                  <input
+                    className="abs-input"
+                    type="number"
+                    min={0}
+                    max={240}
+                    value={autoLockMinutes}
+                    onChange={(event) => setAutoLockMinutes(event.target.value)}
+                  />
+                </Field>
+                <p className="mt-1 text-[10px] leading-relaxed text-muted">{t('settings.security.autoLockHint')}</p>
+              </>
+            ) : null}
 
             {!isDemo ? (
               <div className="mt-3 border-t border-dashed border-line pt-3">
@@ -1084,7 +1094,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
             ) : null}
 
             <div className="mt-3 flex flex-col gap-1.5">
-              {!isDemo ? (
+              {!isDemo && vault.mode !== 'plaintext' ? (
                 <button type="button" className="abs-btn abs-btn-ghost text-[10.5px]" onClick={() => void lockNow()}>
                   <LockKeyhole aria-hidden className="size-3" />
                   {t('settings.security.lockNow')}

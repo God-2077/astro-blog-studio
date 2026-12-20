@@ -38,6 +38,7 @@ const errors: ErrorMessages = {
     repoTokenCorrupt: '保險庫中的儲存庫權杖已損毀，請重設保險庫後重新輸入 PAT。',
     tokenCorrupt: '保險庫中的權杖已損毀，請重設保險庫後重新輸入 PAT。',
     noUsableToken: '保險庫中沒有可用的儲存庫權杖，請重設保險庫後重新輸入 PAT。',
+    plainCorrupt: '無法用本機金鑰開啟保險庫。請先檢查網站資料，無法復原時再重設保險庫並重新輸入 PAT。',
     fingerprintChanged: '裝置指紋已變更，請用密碼解鎖或重新綁定。',
     fingerprintChangedNoPassword: '裝置指紋已變更，無法自動解鎖。請重設保險庫並重新輸入 PAT。',
     noPassword: '沒有設定密碼',

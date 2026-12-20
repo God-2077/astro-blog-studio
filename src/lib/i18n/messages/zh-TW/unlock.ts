@@ -51,6 +51,7 @@ const unlock: UnlockMessages = {
   demo: '先看示範',
   modePicker: {
     legend: '解鎖方式',
+    plainWarning: '資料金鑰以明文儲存在本機。任何能使用此瀏覽器設定檔的人都能存取所有已連接的儲存庫。僅限個人裝置使用。',
     twoFactorWarning:
       '必須同時滿足密碼與本機指紋；換裝置、清除瀏覽器資料或指紋變更後都無法解鎖，只能重設保險庫並重新輸入 PAT，本機真實儲存庫的未儲存草稿也會被清除。',
   },

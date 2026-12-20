@@ -1,7 +1,7 @@
 import { t } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/i18n/messages';
 
-export type VaultMode = 'device' | 'password' | 'two-factor';
+export type VaultMode = 'device' | 'password' | 'two-factor' | 'plaintext';
 
 /** `legacy-mixed` only exists for vaults created before modes were split: both wraps present. */
 export type VaultModeState = VaultMode | 'legacy-mixed';
@@ -15,7 +15,7 @@ export interface VaultModeOption {
 }
 
 /**
- * Three explicit unlock modes. Selecting both factors is one mode, not two
+ * Four explicit unlock modes. Selecting both factors is one mode, not two
  * checkboxes: `two-factor` means the password key is derived from the password
  * AND this device's fingerprint, and no independent device wrap is stored.
  */
@@ -35,10 +35,15 @@ export const VAULT_MODE_OPTIONS: ReadonlyArray<VaultModeOption> = [
     labelKey: 'common.vaultMode.twoFactor.label',
     hintKey: 'common.vaultMode.twoFactor.hint',
   },
+  {
+    value: 'plaintext',
+    labelKey: 'common.vaultMode.plaintext.label',
+    hintKey: 'common.vaultMode.plaintext.hint',
+  },
 ];
 
 export function modeNeedsPassword(mode: VaultMode): boolean {
-  return mode !== 'device';
+  return mode === 'password' || mode === 'two-factor';
 }
 
 export function vaultModeLabel(mode: VaultModeState | null): string {
@@ -49,6 +54,8 @@ export function vaultModeLabel(mode: VaultModeState | null): string {
       return t('common.vaultMode.password.label');
     case 'two-factor':
       return t('common.vaultMode.twoFactor.label');
+    case 'plaintext':
+      return t('common.vaultMode.plaintext.label');
     case 'legacy-mixed':
       return t('common.vaultMode.legacy');
     default:

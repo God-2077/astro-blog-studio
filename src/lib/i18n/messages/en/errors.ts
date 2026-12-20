@@ -39,6 +39,8 @@ const errors: ErrorMessages = {
     repoTokenCorrupt: 'The repository token in the vault is corrupted. Reset the vault and re-enter the PAT.',
     tokenCorrupt: 'The token in the vault is corrupted. Reset the vault and re-enter the PAT.',
     noUsableToken: 'The vault has no usable repository token. Reset the vault and re-enter the PAT.',
+    plainCorrupt:
+      'The local key could not open the vault. Check your site data before resetting the vault and re-entering your PATs.',
     fingerprintChanged: 'The device fingerprint has changed. Unlock with your password or bind the device again.',
     fingerprintChangedNoPassword:
       'The device fingerprint has changed and automatic unlock is unavailable. Reset the vault and re-enter the PAT.',

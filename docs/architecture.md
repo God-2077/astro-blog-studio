@@ -37,7 +37,7 @@ astro-blog-studio/
 │  │  ├─ repos/            # 仓库身份、仓库级配置档案、活动配置快照
 │  │  ├─ tree/             # 文件树模型
 │  │  ├─ utils/            # 日期、编码、cn、文件下载
-│  │  └─ vault/            # WebCrypto 加解密、HKDF 草稿子密钥、设备指纹（稳定熵源 + 旧指纹迁移）、会话、三种解锁模式的 keystore
+│  │  └─ vault/            # WebCrypto 加解密、HKDF 草稿子密钥、设备指纹（稳定熵源 + 旧指纹迁移）、会话、四种解锁模式的 keystore
 │  ├─ pages/               # 工作台、编辑器、设置、Setup、Unlock
 │  ├─ stores/              # settings / vault / content / ui / rate-limit / editor guard / pending-post / pwa
 │  └─ styles/              # Tailwind v4 tokens + abs-* 组件样式

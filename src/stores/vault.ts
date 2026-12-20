@@ -15,6 +15,7 @@ import {
   removeRepoTokenFromVault,
   replaceRepoTokensInVault,
   rewrapVault,
+  unlockPlaintext,
   unlockWithDevice,
   unlockWithPassword,
   type VaultPayload,
@@ -45,6 +46,7 @@ interface VaultState {
   setupFromImport: (input: { tokens: Record<string, string>; mode: VaultMode; password?: string }) => Promise<void>;
   unlockPassword: (password: string) => Promise<void>;
   unlockDevice: () => Promise<void>;
+  unlockPlain: () => Promise<void>;
   changeUnlock: (input: { mode: VaultMode; password?: string }) => Promise<void>;
   addRepoToken: (repoKey: string, token: string) => Promise<void>;
   removeRepoToken: (repoKey: string) => Promise<void>;
@@ -91,7 +93,32 @@ async function adoptLegacyToken(secrets: VaultSecrets): Promise<void> {
   }
 }
 
-export const useVault = create<VaultState>()((set, get) => ({
+async function unlock(read: (payload: VaultPayload) => Promise<VaultSecrets>): Promise<void> {
+  const { getState: get, setState: set } = useVault;
+  if (get().busy) return;
+  const payload = loadVault();
+  if (!payload) {
+    set({ status: 'empty', mode: null, error: t('errors.vault.notFoundSetup') });
+    return;
+  }
+  set({ busy: true, error: null });
+  try {
+    const secrets = await read(payload);
+    await adoptLegacyToken(secrets);
+    unlockedSecrets(secrets);
+    set((state) => ({
+      status: 'unlocked',
+      busy: false,
+      mode: modeOf(payload),
+      tokenRevision: state.tokenRevision + 1,
+    }));
+    void migrateBackups();
+  } catch (error) {
+    set({ busy: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+export const useVault = create<VaultState>()((set) => ({
   status: 'empty',
   mode: null,
   busy: false,
@@ -145,52 +172,9 @@ export const useVault = create<VaultState>()((set, get) => ({
     }
   },
 
-  unlockPassword: async (password) => {
-    const payload = loadVault();
-    if (!payload) {
-      set({ status: 'empty', mode: null, error: t('errors.vault.notFoundSetup') });
-      return;
-    }
-    set({ busy: true, error: null });
-    try {
-      const secrets = await unlockWithPassword(payload, password);
-      await adoptLegacyToken(secrets);
-      unlockedSecrets(secrets);
-      set((state) => ({
-        status: 'unlocked',
-        busy: false,
-        mode: modeOf(payload),
-        tokenRevision: state.tokenRevision + 1,
-      }));
-      void migrateBackups();
-    } catch (error) {
-      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
-    }
-  },
-
-  unlockDevice: async () => {
-    if (get().busy) return;
-    const payload = loadVault();
-    if (!payload) {
-      set({ status: 'empty', mode: null, error: t('errors.vault.notFoundSetup') });
-      return;
-    }
-    set({ busy: true, error: null });
-    try {
-      const secrets = await unlockWithDevice(payload);
-      await adoptLegacyToken(secrets);
-      unlockedSecrets(secrets);
-      set((state) => ({
-        status: 'unlocked',
-        busy: false,
-        mode: modeOf(payload),
-        tokenRevision: state.tokenRevision + 1,
-      }));
-      void migrateBackups();
-    } catch (error) {
-      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
-    }
-  },
+  unlockPassword: (password) => unlock((payload) => unlockWithPassword(payload, password)),
+  unlockDevice: () => unlock(unlockWithDevice),
+  unlockPlain: () => unlock(unlockPlaintext),
 
   changeUnlock: async (input) => {
     const dataKey = vaultSession.getDataKey();

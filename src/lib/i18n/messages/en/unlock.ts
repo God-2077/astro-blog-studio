@@ -53,6 +53,8 @@ const unlock: UnlockMessages = {
   demo: 'Try the demo first',
   modePicker: {
     legend: 'Unlock method',
+    plainWarning:
+      'The data key is stored locally in plaintext. Anyone using this browser profile can access all connected repositories. Use only on a personal device.',
     twoFactorWarning:
       'Both the password and this device fingerprint are required. After changing devices, clearing browser data, or if the fingerprint changes, unlocking becomes impossible — the only option is to reset the vault and re-enter the PAT, which also clears unsaved drafts for live repositories on this device.',
   },

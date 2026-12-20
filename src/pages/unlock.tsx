@@ -10,6 +10,8 @@ import { useVault } from '@/stores/vault';
 
 function modeDescription(t: TFunction, mode: VaultModeState | null): string {
   switch (mode) {
+    case 'plaintext':
+      return t('common.vaultMode.plaintext.label');
     case 'device':
       return t('unlock.modeDescription.device');
     case 'password':

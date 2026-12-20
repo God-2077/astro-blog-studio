@@ -47,7 +47,7 @@ src/
     missing-repo-token.tsx  活动仓库缺少 PAT 时的恢复页
     backup-dialog.tsx       「发现未保存的备份」AlertDialog（稍后 / 丢弃 / 恢复）
     confirm-toast.tsx       sonner 确认条：confirmAction → Promise<boolean>（取代 window.confirm）
-    unlock-mode-picker.tsx  设备指纹 / 密码 / 密码 + 设备双因子（严格 AND）
+    unlock-mode-picker.tsx  设备指纹 / 密码 / 密码 + 设备双因子（严格 AND） / 明文免密
     frontmatter-form.tsx    按设置字段配置渲染的动态 frontmatter 表单
     frontmatter-fields-editor.tsx  设置页的字段增删/类型/必填编辑
     pwa-update.tsx          注册 SW、轮询更新、把状态同步进 store（dev 下是 no-op）
@@ -84,7 +84,7 @@ src/
     repos/identity.ts       owner/name 规范化、仓库 profile key 与 PAT token key
     repos/profile.ts        活动配置快照、仓库档案克隆、Setup/新增仓库配置模板
     tree/model.ts           文件树模型（相对根目录显示，路径保留全路径；按 tree 引用 memo）
-    vault/                  crypto(HKDF 备份/草稿/文章子密钥) / fingerprint / keystore(三种解锁模式 + 多仓库 PAT 映射) / session / mode
+    vault/                  crypto(HKDF 备份/草稿/文章子密钥) / fingerprint / keystore(四种解锁模式 + 多仓库 PAT 映射) / session / mode
     demo/fixtures.ts         演示仓库与 12 篇示例
   stores/                   zustand：settings(persist)、vault、content、drafts、ui、rate-limit、last-commit、editor guard、pending-post、pwa
   styles/app.css            Tailwind v4 tokens + .abs-* 设计系统
@@ -104,7 +104,7 @@ scripts/                    seed/clean/test-env、design build/serve、generate-
    - 添加/更新仓库 PAT 必须先用该 PAT 调 `getRepo()` 校验访问权限，再写入保险库；失败不得覆盖旧令牌。
    - `.env.local` 只给 Node 测试；不要提交；测试结束后轮换 token。
    - 不引入第三方统计、脚本、字体 CDN、iframe、外链图片上传。
-   - 解锁方式只有三种：`device` / `password` / `two-factor`。双因子是严格 AND：密码 KEK 混入本机指纹，payload 里**不得**同时存在独立的 `device` 包装；也不要恢复「设备指纹自动解锁」按钮。
+   - 解锁方式有四种：`device` / `password` / `two-factor` / `plaintext`。仅明文免密可存 `plainDataKey`，与设备或密码包装互斥。直接恢复会话，不提供锁定。切回时沿用数据密钥并移除明文字段，导出配置不得包含数据密钥。双因子是严格 AND：密码 KEK 混入本机指纹，payload 里**不得**同时存在独立的 `device` 包装；也不要恢复「设备指纹自动解锁」按钮。
 2. **浏览器纯前端**
    - 不新增后端、不调用自建 API、不在构建时读取私有内容。
    - 外部网络只有 `api.github.com`（以及 GitHub 的 html_url 点击跳转）。
