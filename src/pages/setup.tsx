@@ -13,7 +13,7 @@ import { LiveGateway } from '@/lib/github/live';
 import { parseRepoInput } from '@/lib/github/repo-input';
 import { LOCALE_LABELS, LOCALES, normalizeLocale } from '@/lib/i18n';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
-import { unlockReturnState } from '@/lib/navigation/unlock-return';
+import { resolveUnlockReturn, unlockReturnState } from '@/lib/navigation/unlock-return';
 import { repoTokenKey } from '@/lib/repos/identity';
 import { profileFromSettings } from '@/lib/repos/profile';
 import { MIN_VAULT_PASSWORD_LENGTH, modeNeedsPassword, type VaultMode } from '@/lib/vault/mode';
@@ -27,6 +27,7 @@ import { useVault } from '@/stores/vault';
 export function SetupPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const returnTo = resolveUnlockReturn(location.state);
   const settings = useSettings();
   const vault = useVault();
   const t = useT();
@@ -48,11 +49,11 @@ export function SetupPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (vault.status === 'unlocked' && settings.repo) navigate('/', { replace: true });
-  }, [vault.status, settings.repo, navigate]);
+    if (vault.status === 'unlocked' && settings.repo) navigate(returnTo, { replace: true });
+  }, [vault.status, settings.repo, navigate, returnTo]);
 
   if (vault.status === 'locked') return <Navigate to="/unlock" replace state={unlockReturnState(location)} />;
-  if (vault.status === 'unlocked' && settings.repo) return <Navigate to="/" replace />;
+  if (vault.status === 'unlocked' && settings.repo) return <Navigate to={returnTo} replace />;
 
   const handleImportFile = async (file: File): Promise<void> => {
     setError(null);
@@ -75,7 +76,7 @@ export function SetupPage() {
       useRateLimit.getState().reset();
       queryClient.clear();
       toast.success(t('settings.toast.imported'));
-      navigate('/', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (caught) {
       if (caught instanceof ConfigImportError) {
         if (caught.code === 'MISSING_PAT') {
@@ -130,7 +131,7 @@ export function SetupPage() {
         ...(modeNeedsPassword(unlockMode) ? { password } : {}),
       });
       settings.startWorkspace(profileFromSettings(useSettings.getState(), repo, content));
-      navigate('/', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (caught) {
       setError(mapError(caught).detail ?? mapError(caught).message);
     } finally {

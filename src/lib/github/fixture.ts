@@ -31,13 +31,13 @@ function commitSha(counter: number): string {
 }
 
 export class FixtureGateway implements GitHubGateway {
-  private readonly files = new Map<string, { text: string; sha: string }>();
+  private readonly files = new Map<string, { text: string; sha: string; modifiedAt: number }>();
   private commits = 0;
   private readonly repoInfo: RepoInfo;
 
   constructor(seed: Record<string, string> = demoSeed, repo: RepoInfo = demoRepo) {
     for (const [path, text] of Object.entries(seed)) {
-      this.files.set(path, { text, sha: shaFor(text) });
+      this.files.set(path, { text, sha: shaFor(text), modifiedAt: Date.now() });
     }
     this.repoInfo = repo;
   }
@@ -56,6 +56,10 @@ export class FixtureGateway implements GitHubGateway {
     // re-indexes instead of serving the previous summaries.
     const signature = entries.map((entry) => `${entry.path}:${entry.sha}`).join('\n');
     return { entries, truncated: false, sha: `demo-tree-${fnv1a(signature)}` };
+  }
+
+  async lastModified(path: string): Promise<number | null> {
+    return this.files.get(path)?.modifiedAt ?? null;
   }
 
   async readFile(path: string): Promise<FileContent> {
@@ -91,7 +95,7 @@ export class FixtureGateway implements GitHubGateway {
     if (!input.sha && existing) {
       throw new AppError('CONFLICT', { detail: t('errors.fixture.duplicateName') });
     }
-    this.files.set(input.path, { text: input.text, sha: shaFor(input.text) });
+    this.files.set(input.path, { text: input.text, sha: shaFor(input.text), modifiedAt: Date.now() });
     return { ...this.commit(input.message), contentSha: shaFor(input.text) };
   }
 
@@ -109,7 +113,7 @@ export class FixtureGateway implements GitHubGateway {
     if (existing.sha !== input.sha) throw new AppError('CONFLICT');
     if (this.files.has(input.to)) throw new AppError('CONFLICT', { detail: t('errors.fixture.targetExists') });
     this.files.delete(input.from);
-    this.files.set(input.to, { text: input.text, sha: shaFor(input.text) });
+    this.files.set(input.to, { text: input.text, sha: shaFor(input.text), modifiedAt: Date.now() });
     return this.commit(input.message);
   }
 }

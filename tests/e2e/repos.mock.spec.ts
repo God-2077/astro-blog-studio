@@ -151,6 +151,14 @@ function installGitHubMock(state: RepoMockState) {
       });
       return;
     }
+    if (
+      rest === '/commits' &&
+      url.searchParams.get('path') === 'src/content/blog/a.md' &&
+      url.searchParams.get('sha') === 'main'
+    ) {
+      await route.fulfill({ headers: apiHeaders(), json: [{ commit: { committer: { date: '2025-03-05T12:34:56Z' } } }] });
+      return;
+    }
     if (rest.startsWith('/contents/')) {
       const path = decodeURIComponent(rest.slice('/contents/'.length));
       const file = (files[slug] ?? []).find((entry) => entry.path === path);
@@ -239,7 +247,7 @@ test.describe('multiple repositories (mocked GitHub)', () => {
     await expect(createInput()).toHaveValue('a: {title}');
 
     // The dashboard is served from A's encrypted cache; no second GraphQL read.
-    await page.locator('.abs-brand').click();
+    await page.locator('.abs-brand').press('Enter');
     await expect(page.getByText('A 文章')).toBeVisible({ timeout: 30_000 });
     // The title can appear from IndexedDB before the HEAD reconciliation
     // settles; give the unchanged path time to finish before asserting reads.
@@ -363,7 +371,7 @@ test.describe('multiple repositories (mocked GitHub)', () => {
     await rowA.getByRole('button', { name: '切换' }).click();
     await expect(page.locator('.abs-topbar')).toContainText(repoA);
     await expect(createInput()).toHaveValue('imported-a: {title}');
-    await page.locator('.abs-brand').click();
+    await page.locator('.abs-brand').press('Enter');
     await expect(page.getByText('A 文章')).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(() => [...(state.authSeen.get(repoA) ?? new Set<string>())].some((value) => value.includes(importedPatA)))
@@ -373,11 +381,16 @@ test.describe('multiple repositories (mocked GitHub)', () => {
     await rowB.getByRole('button', { name: '切换' }).click();
     await expect(page.locator('.abs-topbar')).toContainText(repoB);
     await expect(createInput()).toHaveValue('imported: {title}');
-    await page.locator('.abs-brand').click();
+    await page.locator('.abs-brand').press('Enter');
     await expect(page.getByText('B 文章')).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(() => [...(state.authSeen.get(repoB) ?? new Set<string>())].some((value) => value.includes(importedPatB)))
       .toBe(true);
+
+    await page.goto('/#/edit?path=src/content/blog/a.md&repo=MOCK-OWNER/repo-a');
+    await expect(page.locator('.cm-content')).toContainText('仓库 A 的正文');
+    await page.goto('/#/edit?path=content-b/blog/b.md&repo=mock-owner/repo-b');
+    await expect(page.locator('.cm-content')).toContainText('仓库 B 的正文');
 
     // 导入后的明文 PAT 也不能进入浏览器存储。
     const importedStorage = await page.evaluate(() => JSON.stringify(localStorage));
@@ -503,6 +516,15 @@ test.describe('unlock return (mocked GitHub)', () => {
     await page.getByRole('button', { name: /揭开封印/ }).click();
     await expect(page).toHaveURL(/#\/edit\?path=src\/content\/blog\/a\.md/, { timeout: 15_000 });
     await expect(page.locator('.cm-editor')).toBeVisible({ timeout: 30_000 });
+
+    await page.locator('.cm-content').click();
+    await page.keyboard.type('local edit');
+    await expect(page.getByText(/本地草稿 .*远程修改 2025-03-05/)).toBeVisible();
+    await page.reload();
+    await page.locator('input[type="password"]').fill(password);
+    await page.getByRole('button', { name: /揭开封印/ }).click();
+    await expect(page.getByRole('alertdialog').getByText(/本地草稿 .*远程修改 2025-03-05/)).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: /丢弃/ }).click();
 
     // 顶栏「锁定」后应回到编辑器。
     await page.locator('.abs-topbar').getByRole('button', { name: '锁定', exact: true }).click();

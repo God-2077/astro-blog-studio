@@ -1073,3 +1073,16 @@ test.describe('demo mode', () => {
     await expect(page.getByText('配置已导出', { exact: true })).toBeVisible();
   });
 });
+
+test('quick edit creates a missing file only after stamp confirmation', async ({ page }) => {
+  await page.goto('/?demo=1#/edit?path=abc.md');
+  await page.getByRole('button', { name: '在此路径新建 · abc.md' }).click();
+  await expect(page).toHaveURL(/new=1/);
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+s');
+  await expect(page).toHaveURL(/new=1/);
+  await page.getByRole('button', { name: '确认创建' }).click();
+  await expect(page.getByRole('button', { name: '保存并提交' })).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByRole('button', { name: '确认盖章' })).toBeVisible();
+});

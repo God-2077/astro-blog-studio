@@ -36,6 +36,13 @@ const editor: EditorMessages = {
       restore: '還原草稿',
     },
   },
+  quick: {
+    create: '在此路徑新增 · {path}',
+    comparison: '本機草稿 {local} · 遠端修改 {remote}',
+    unknown: '時間未知',
+    missing: '尚未建立',
+    invalid: '檔案路徑無效',
+  },
   draft: {
     noTitle: '無標題',
     reading: '讀取本機草稿',

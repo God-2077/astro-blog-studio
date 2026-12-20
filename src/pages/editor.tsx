@@ -1,7 +1,7 @@
 import * as AlarmDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Popover from '@radix-ui/react-popover';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import CodeMirror from '@uiw/react-codemirror';
 import { ArrowLeft, ArrowUpRight, Check, FileWarning, MoveRight, Save, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,6 +14,8 @@ import { useResolvedTheme } from '@/components/theme-provider';
 import { Badge, ErrorNote, Field, Spinner } from '@/components/ui';
 import { useFile } from '@/hooks/use-data';
 import { type BackupSnapshot, useEditorBackup } from '@/hooks/use-editor-backup';
+import { useParkPendingDraft } from '@/hooks/use-pending-draft';
+import { useRepoManager } from '@/hooks/use-repo-manager';
 import {
   type BackupRecord,
   backupCharCount,
@@ -28,6 +30,7 @@ import { type DraftRecord, draftFromBackup, draftToBackup } from '@/lib/drafts/m
 import { readDraft, removeDraft, writeDraft } from '@/lib/drafts/store';
 import {
   buildFrontmatterPatch,
+  buildNewPostDocument,
   type FrontmatterFormValue,
   type FrontmatterFormValues,
   formValuesFromData,
@@ -50,6 +53,7 @@ import { createEditorTheme, markdownEditorExtensions, plainTextEditorExtensions 
 import { renderMarkdown } from '@/lib/markdown/render';
 import { renderCommitMessage, resolveCommitTitle } from '@/lib/paths/commit-message';
 import { isMarkdownDocument, joinPath, normalizeRepoPath } from '@/lib/paths/paths';
+import { repoProfileKey, repoTokenKey } from '@/lib/repos/identity';
 import { formatInTimeZone } from '@/lib/utils/date';
 import { useDrafts } from '@/stores/drafts';
 import { useEditorGuard } from '@/stores/editor';
@@ -66,17 +70,53 @@ type EditorMode = 'form' | 'source';
  */
 export function EditorPage() {
   const [params] = useSearchParams();
-  const path = params.get('path');
+  const { repo, mode, key } = useGateway();
+  const profiles = useSettings((state) => state.repos);
+  const requested = params.get('repo')?.trim().toLowerCase();
+  const path = normalizeRepoPath(params.get('path') ?? '');
+  const t = useT();
+  if (!path || path.split('/').some((part) => part === '.' || part === '..') || /\p{Cc}/u.test(path)) {
+    return <p role="alert">{t('editor.quick.invalid')}</p>;
+  }
+  if (requested !== undefined && requested !== repoTokenKey(repo)) {
+    const target = mode === 'live' && profiles.find((profile) => repoTokenKey(profile) === requested);
+    return target ? (
+      <SwitchEditorRepo key={repoProfileKey(target)} target={repoProfileKey(target)} />
+    ) : (
+      <div className="abs-paper p-4" role="alert">
+        {t('errors.repo.switchMissing')} {requested}
+      </div>
+    );
+  }
   const isNew = params.get('new') === '1';
   const draftRequested = params.get('draft') === '1';
   return (
     <EditorSession
-      key={`${path ?? ''}|${isNew ? 'new' : 'edit'}|${draftRequested ? 'draft' : 'live'}`}
+      key={`${key}|${path ?? ''}|${isNew ? 'new' : 'edit'}|${draftRequested ? 'draft' : 'live'}`}
       path={path}
       isNew={isNew}
       draftRequested={draftRequested}
     />
   );
+}
+
+function SwitchEditorRepo({ target }: { target: string }) {
+  const { switchRepo } = useRepoManager();
+  const t = useT();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void switchRepo(target).catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : mapError(cause).message);
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [target, switchRepo]);
+  return error ? <p role="alert">{error}</p> : <Spinner label={t('common.loadingEditor')} />;
 }
 
 function EditorSession({ path, isNew, draftRequested }: { path: string | null; isNew: boolean; draftRequested: boolean }) {
@@ -755,9 +795,64 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     }
   };
 
-  if (!path) return <Navigate to="/" replace />;
-
   const candidate = backup.candidate;
+  const park = useParkPendingDraft();
+  const [creating, setCreating] = useState(false);
+  const stamp = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      if (
+        event.repeat ||
+        event.isComposing ||
+        saveOpen ||
+        creating ||
+        moving ||
+        draftSaving ||
+        document.querySelector('[role="dialog"],[role="alertdialog"],[data-abs-confirm]')
+      )
+        return;
+      stamp.current?.click();
+    }
+    window.addEventListener('keydown', shortcut, true);
+    return () => window.removeEventListener('keydown', shortcut, true);
+  }, [saveOpen, creating, moving, draftSaving]);
+
+  useEffect(() => {
+    if (!path || draftRequested || isNew) return;
+    let active = true;
+    void readDraft(repoKey, path)
+      .then((record) => {
+        if (active && record) setDraftSavedAt((previous) => previous ?? record.savedAt);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [repoKey, path, draftRequested, isNew]);
+
+  const localTime = Math.max(candidate?.savedAt ?? 0, draftSavedAt ?? 0, backup.savedAt ?? 0);
+  const remote = useQuery({
+    queryKey: ['lastModified', key, path, file.data?.sha],
+    queryFn: () => (path && gateway.lastModified ? gateway.lastModified(path) : null),
+    enabled: Boolean(localTime && !isNew && file.data),
+    retry: false,
+    staleTime: 60000,
+  });
+  const compare = (time: number) =>
+    t('editor.quick.comparison', {
+      local: formatInTimeZone(new Date(time), config.timezone),
+      remote:
+        isNew || (file.error && mapError(file.error).code === 'NOT_FOUND')
+          ? t('editor.quick.missing')
+          : remote.data
+            ? formatInTimeZone(new Date(remote.data), config.timezone)
+            : remote.isFetching
+              ? '…'
+              : t('editor.quick.unknown'),
+    });
+  if (!path) return <Navigate to="/" replace />;
   const candidateSavedAtLabel = candidate ? formatInTimeZone(new Date(candidate.savedAt), config.timezone) : '';
   const candidateCharCount = candidate ? backupCharCount(candidate.text) : 0;
   const backupStatusLabel =
@@ -825,6 +920,48 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     return (
       <div className="space-y-3">
         <ErrorNote error={file.error} onRetry={() => void file.refetch()} />
+        {localTime ? <p className="text-xs text-muted">{compare(localTime)}</p> : null}
+        {mapError(file.error).code === 'NOT_FOUND' &&
+        (mode === 'demo' || mapError(file.error).status === 404) &&
+        repo.canPush ? (
+          <button
+            type="button"
+            className="abs-btn break-all"
+            disabled={creating || file.isFetching}
+            onClick={async () => {
+              setCreating(true);
+              try {
+                if ((await park()) === 'failed') {
+                  toast.error(t('shell.newPost.errors.parkFailed'));
+                  return;
+                }
+                const [draft, saved] = await Promise.all([
+                  readDraft(repoKey, path),
+                  backupEnabled ? readBackup(repoKey, path) : null,
+                ]);
+                const params = new URLSearchParams({ path, new: '1' });
+                if (mode === 'live') params.set('repo', repoTokenKey(repo));
+                if (draft?.isNew || saved?.isNew) params.set('draft', '1');
+                else {
+                  const text = plainText
+                    ? ''
+                    : buildNewPostDocument(fields, {
+                        title: resolveCommitTitle('', path),
+                        date: formatInTimeZone(new Date(), config.timezone),
+                      });
+                  usePendingPost.getState().setDraft({ path, text });
+                }
+                navigate(`/edit?${params.toString()}`);
+              } catch {
+                toast.error(t('shell.newPost.errors.parkFailed'));
+              } finally {
+                setCreating(false);
+              }
+            }}
+          >
+            {t('editor.quick.create', { path })}
+          </button>
+        ) : null}
         <button type="button" className="abs-btn" onClick={() => navigate('/')}>
           <ArrowLeft aria-hidden className="size-3.5" />
           {t('editor.backToDashboard')}
@@ -853,6 +990,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     <div className={plainText ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}>
       <div className="min-w-0 space-y-3">
         <header className="abs-paper min-w-0 p-3">
+          {localTime ? <p className="mb-2 font-mono text-[11px] text-muted">{compare(localTime)}</p> : null}
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex min-w-0 items-start gap-2">
               <button
@@ -1144,6 +1282,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 <Popover.Trigger asChild>
                   <button
                     type="button"
+                    ref={stamp}
+                    aria-keyshortcuts="Control+S Meta+S"
                     className="abs-stamp"
                     data-stamping={stamping ? 'true' : 'false'}
                     onClick={(event) => {
@@ -1347,6 +1487,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           backup={candidate}
           open={!backup.deferred}
           allowDefer
+          comparison={compare(candidate.savedAt)}
           remoteChanged={backupRemoteChanged(candidate, file.data?.sha ?? null)}
           savedAtLabel={candidateSavedAtLabel}
           charCount={candidateCharCount}

@@ -122,6 +122,8 @@ Markdown 源码语法色是一组**角色别名**，底层继续沿用上面的�
 
 ## 组件与状态
 
+编辑器的 Ctrl+S / ⌘S 触发同一个印章，弹窗打开时避免重复触发。直达链接切换仓库期间显示加载状态，目标未配置时停止打开。文件 404 时用普通按钮显示新建路径。草稿时间和远程提交时间在页头与恢复弹窗中用小号等宽字并列，时间缺失不阻止编辑，冲突仍以 SHA 判定。
+
 - `.abs-paper` / `.abs-sheet` / `.abs-sticky` / `.abs-receipt` / `.abs-stamp` / `.abs-tape` / `.abs-seal` / `.abs-badge-*` / `.abs-tree-row` / `.abs-input` / `.abs-btn*` / `.abs-seg` / `.abs-progress` 是设计系统组件，集中定义在 `src/styles/app.css`，Tailwind 原子类只做布局与间距。
 - **主题**：`ThemeProvider` 把 `settings.appearance.theme`（`system / day / night`）解析为 `<html data-theme>`；`index.html` 内联脚本在首帧前应用，避免白闪；需要布尔值的组件（CodeMirror 的 dark 主题）用 `useResolvedTheme()`。不新增主题命名空间，也不允许组件里写夜间分支。
 - **界面语言**：`src/lib/i18n` 是零依赖的类型化词典（`zh-CN` 源 + `zh-TW` / `ja` / `en` 同构），React 组件用 `useT()`，非 React 模块（错误翻译、校验、toast）用 `t()`；`LocaleSync` 挂在 App 根部，把 `settings.appearance.locale`（未设置则按浏览器检测）同步到 `<html lang>` 与模块级当前语言。所有用户可见文案都必须走词典，代码注释仍用中文；词典键、占位符与复数形状由 `tests/unit/i18n.test.ts` 校验。

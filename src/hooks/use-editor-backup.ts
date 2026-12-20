@@ -215,9 +215,10 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
   }, []);
 
   const acknowledgeRestored = useCallback(() => {
+    setSavedAt(candidate?.savedAt ?? null);
     setCandidate(null);
     setDeferred(false);
-  }, []);
+  }, [candidate]);
 
   const discard = useCallback(async () => {
     setCandidate(null);

@@ -41,6 +41,13 @@ const editor: EditorMessages = {
       restore: 'Restore draft',
     },
   },
+  quick: {
+    create: 'Create at this path · {path}',
+    comparison: 'Local draft {local} · Remote edit {remote}',
+    unknown: 'Time unavailable',
+    missing: 'Not created yet',
+    invalid: 'Invalid file path',
+  },
   draft: {
     noTitle: 'Untitled',
     reading: 'Reading local draft',

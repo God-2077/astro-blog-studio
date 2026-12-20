@@ -10,6 +10,7 @@ interface BackupDialogProps {
   /** false on the lost-draft page, where there is no remote version to inspect. */
   allowDefer: boolean;
   remoteChanged: boolean;
+  comparison?: string;
   savedAtLabel: string;
   charCount: number;
   onRestore: () => void;
@@ -28,6 +29,7 @@ export function BackupDialog({
   open,
   allowDefer,
   remoteChanged,
+  comparison,
   savedAtLabel,
   charCount,
   onRestore,
@@ -73,8 +75,14 @@ export function BackupDialog({
           </AlertDialog.Description>
 
           <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl border border-dashed border-line bg-paper-2 px-3 py-2 font-mono text-[10px]">
-            <dt className="text-muted">{t('editor.backup.dialog.savedAt')}</dt>
-            <dd>{savedAtLabel}</dd>
+            {comparison ? (
+              <dd className="col-span-2">{comparison}</dd>
+            ) : (
+              <>
+                <dt className="text-muted">{t('editor.backup.dialog.savedAt')}</dt>
+                <dd>{savedAtLabel}</dd>
+              </>
+            )}
             <dt className="text-muted">{t('editor.backup.dialog.charCount')}</dt>
             <dd>{charCount.toLocaleString(locale)}</dd>
             <dt className="text-muted">{t('editor.backup.dialog.path')}</dt>

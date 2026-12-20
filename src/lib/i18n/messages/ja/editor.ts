@@ -41,6 +41,13 @@ const editor: EditorMessages = {
       restore: '下書きを復元',
     },
   },
+  quick: {
+    create: 'このパスで新規作成 · {path}',
+    comparison: 'ローカル下書き {local} · リモート更新 {remote}',
+    unknown: '日時不明',
+    missing: '未作成',
+    invalid: 'ファイルパスが無効です',
+  },
   draft: {
     noTitle: '無題',
     reading: 'このデバイスの下書きを読み込み中',

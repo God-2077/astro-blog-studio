@@ -147,6 +147,21 @@ export class LiveGateway implements GitHubGateway {
     });
   }
 
+  async lastModified(path: string): Promise<number | null> {
+    return this.call(async () => {
+      const { data } = await this.octokit.repos.listCommits({
+        owner: this.owner,
+        repo: this.name,
+        sha: this.branch,
+        path,
+        per_page: 1,
+      });
+      const date = data[0]?.commit.committer?.date;
+      const time = date ? Date.parse(date) : NaN;
+      return Number.isFinite(time) ? time : null;
+    });
+  }
+
   async readFile(path: string): Promise<FileContent> {
     return this.call(async () => {
       const { data } = await this.octokit.repos.getContent({

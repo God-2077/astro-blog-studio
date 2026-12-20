@@ -36,6 +36,13 @@ const editor = {
       restore: '恢复草稿',
     },
   },
+  quick: {
+    create: '在此路径新建 · {path}',
+    comparison: '本地草稿 {local} · 远程修改 {remote}',
+    unknown: '时间未知',
+    missing: '尚未创建',
+    invalid: '文件路径无效',
+  },
   draft: {
     noTitle: '无标题',
     reading: '读取本机草稿',

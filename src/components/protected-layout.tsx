@@ -37,8 +37,9 @@ export function ProtectedLayout() {
     );
   }
 
-  if (!repo) return <Navigate to="/setup" replace />;
-  if (vault.status === 'empty') return <Navigate to="/setup" replace />;
+  if (!repo || vault.status === 'empty') {
+    return <Navigate to="/setup" replace state={location.pathname === '/edit' ? unlockReturnState(location) : null} />;
+  }
   if (vault.status === 'locked') return <Navigate to="/unlock" replace state={unlockReturnState(location)} />;
   if (!token) return <MissingRepoToken repo={repo} />;
   if (!gateway) return <Navigate to="/unlock" replace state={unlockReturnState(location)} />;

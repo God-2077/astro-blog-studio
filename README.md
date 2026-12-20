@@ -30,6 +30,8 @@ pnpm dev
 
 ## 使用与安全
 
+用 `#/edit?path=test.md&repo=God-2077/astro-blog-content-test` 直达已配置的仓库。省略 `repo` 使用当前仓库，`path` 从仓库根目录算起。文件不存在时可选择在原路径起草，首次盖章才创建文件。Ctrl+S（macOS 为 ⌘S）等同点击印章，保留提交确认设置。有本地草稿时，编辑器按仓库时区并列显示本地保存时间和远程最后一次修改该文件的提交时间。
+
 完整内容见 [docs/guide.md](docs/guide.md)：
 - **首次连接**：创建 fine-grained PAT、填写仓库/分支/根目录、选择解锁方式（设备指纹 / 密码 / 密码 + 设备双因子）。连接或添加仓库时可勾选「作为 daybook 内容仓库」。首次进入 Setup 会按浏览器语言自动选择界面语言（简体中文 / 繁體中文 / 日本語 / English，其他语言回退英语），之后可在设置的外观卡切换。首次运行也可以直接「导入配置」，按当前选择的解锁方式创建保险库并恢复全部仓库、设置与 PAT。之后可在设置里添加更多仓库，每个仓库用自己的 PAT。
 - **daybook 内容仓库**：为 `daily` / `post` / `pages` 结构的 astro-daybook 内容仓库提供专用模式：索引卡只显示这三个目录、`config/site.ts`、`config/links.ts` 与 `spec/about.mdx`；工作台「新建」先选日记 / 文章 / 单独页面，日记文件名按当天已有 `YYYY-MM-DD-NN` 自动取下一个编号；新建与编辑按类型套用仓库 `schema.ts` 对应的 frontmatter 字段（`title` 置顶、布尔字段置后，`date` / `updated` 为 datetime，`hideFrom` 为多选）；设置页隐藏可编辑的「Frontmatter 字段」；根目录固定为仓库根。
