@@ -71,9 +71,9 @@ export interface FileMoveInput {
 
 export interface GitHubGateway {
   getRepo(): Promise<RepoInfo>;
-  getTree(): Promise<TreeResult>;
+  getTree(signal?: AbortSignal): Promise<TreeResult>;
   lastModified?(path: string): Promise<number | null>;
-  readFile(path: string): Promise<FileContent>;
+  readFile(path: string, signal?: AbortSignal): Promise<FileContent>;
   readFiles(paths: string[]): Promise<FileContent[]>;
   readBlob(sha: string): Promise<Uint8Array>;
   writeFile(input: FileWriteInput): Promise<CommitResult>;

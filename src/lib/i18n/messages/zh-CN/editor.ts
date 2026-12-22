@@ -3,6 +3,9 @@ import type { MessageTree } from '../../types';
 const editor = {
   backToDashboard: '回到工作台',
   readingFile: '读取文件',
+  cachedTitle: '已打开本机缓存',
+  cachedDescription: '暂时无法连接 GitHub，内容可能不是最新版。可先保存草稿，恢复连接后再盖章提交。',
+  offline: '当前离线，可先保存草稿，联网后再提交。',
   readingTime: { one: '约 {count} 分钟', other: '约 {count} 分钟' },
   backup: {
     failedTitle: '本机草稿保存失败',

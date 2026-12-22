@@ -132,13 +132,14 @@ export class LiveGateway implements GitHubGateway {
     });
   }
 
-  async getTree(): Promise<TreeResult> {
+  async getTree(signal?: AbortSignal): Promise<TreeResult> {
     return this.call(async () => {
       const { data } = await this.octokit.git.getTree({
         owner: this.owner,
         repo: this.name,
         tree_sha: this.branch,
         recursive: '1',
+        request: { signal },
       });
       const entries: TreeEntry[] = data.tree
         .filter((item) => item.type === 'blob' && item.path && item.sha)
@@ -162,13 +163,14 @@ export class LiveGateway implements GitHubGateway {
     });
   }
 
-  async readFile(path: string): Promise<FileContent> {
+  async readFile(path: string, signal?: AbortSignal): Promise<FileContent> {
     return this.call(async () => {
       const { data } = await this.octokit.repos.getContent({
         owner: this.owner,
         repo: this.name,
         path,
         ref: this.branch,
+        request: { signal },
       });
       if (Array.isArray(data) || data.type !== 'file') {
         throw new AppError('NOT_FOUND', { detail: path });
@@ -184,6 +186,7 @@ export class LiveGateway implements GitHubGateway {
           owner: this.owner,
           repo: this.name,
           file_sha: data.sha,
+          request: { signal },
         });
         bytes = base64ToBytes(blob.data.content);
       }

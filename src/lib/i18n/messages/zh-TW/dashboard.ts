@@ -10,6 +10,8 @@ const dashboard: DashboardMessages = {
     new: '新增',
   },
   treeTruncated: '檔案樹被 GitHub 截斷，索引可能不完整。',
+  offline: '暫時無法連線至 GitHub。你仍可新增文章、編輯已快取的文章，並將草稿儲存到本機。',
+  noCache: '本機還沒有快取文章。連線同步後，就能離線編輯。',
   summary: {
     syncing: '同步中 {done} / {total}',
     all: { one: '全庫 {count} 篇', other: '全庫 {count} 篇' },

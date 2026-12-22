@@ -10,6 +10,8 @@ const dashboard = {
     new: '新建',
   },
   treeTruncated: '文件树被 GitHub 截断，索引可能不完整。',
+  offline: '暂时无法连接 GitHub。你仍可以新建文章、编辑已缓存的文章，并将草稿保存到本机。',
+  noCache: '本机还没有缓存文章。联网同步后，就能离线编辑。',
   summary: {
     syncing: '同步中 {done} / {total}',
     all: { one: '全库 {count} 篇', other: '全库 {count} 篇' },

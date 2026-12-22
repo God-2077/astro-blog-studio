@@ -27,9 +27,17 @@ export interface ContentSyncInput {
   indexed: number;
 }
 
+interface IndexedArticle {
+  file: ContentFile;
+  summary: PostSummary;
+}
+
 interface ContentState {
   repoKey: string | null;
   signature: string | null;
+  cacheReady: boolean;
+  /** 复用已解密的文章对象。锁定、切换仓库或重建索引时与摘要一起释放。 */
+  articles: ReadonlyMap<string, IndexedArticle>;
   status: ContentStatus;
   /** True from an explicit “检查更新” click until the tree + cache reconcile settles. */
   checkPending: boolean;
@@ -73,7 +81,6 @@ let repoKeyStored: string | null = null;
 let signatureStored: string | null = null;
 let epoch = 0;
 let queued: Promise<void> = Promise.resolve();
-let summariesByPath = new Map<string, PostSummary>();
 let activeChecks = 0;
 
 function yieldToUi(): Promise<void> {
@@ -82,13 +89,12 @@ function yieldToUi(): Promise<void> {
   });
 }
 
-function sortedSummaries(): PostSummary[] {
-  return [...summariesByPath.values()].sort((a, b) => a.path.localeCompare(b.path));
-}
-
-function mergeSummaries(files: ContentFile[]): void {
-  for (const file of files) summariesByPath.set(file.path, summarize(file.text, file.path));
-  useContent.setState({ summaries: sortedSummaries() });
+function updateArticles(files: ContentFile[], deleted: string[] = []): void {
+  const articles = new Map(useContent.getState().articles);
+  for (const path of deleted) articles.delete(path);
+  for (const file of files) articles.set(file.path, { file, summary: summarize(file.text, file.path) });
+  const summaries = [...articles.values()].map(({ summary }) => summary).sort((a, b) => a.path.localeCompare(b.path));
+  useContent.setState({ articles, summaries });
 }
 
 async function summarizeFiles(files: Iterable<ContentFile>, runEpoch: number): Promise<void> {
@@ -97,11 +103,11 @@ async function summarizeFiles(files: Iterable<ContentFile>, runEpoch: number): P
     batch.push(file);
     if (batch.length < SUMMARY_BATCH) continue;
     if (epoch !== runEpoch) return;
-    mergeSummaries(batch);
+    updateArticles(batch);
     batch = [];
     await yieldToUi();
   }
-  if (batch.length > 0 && epoch === runEpoch) mergeSummaries(batch);
+  if (batch.length > 0 && epoch === runEpoch) updateArticles(batch);
 }
 
 // The store below must exist before these helpers run; they only run from actions.
@@ -132,6 +138,8 @@ function applyResult(result: SyncResult, input: ContentSyncInput): void {
 export const useContent = create<ContentState>()((set) => ({
   repoKey: null,
   signature: null,
+  cacheReady: false,
+  articles: new Map(),
   status: 'idle',
   checkPending: false,
   mode: null,
@@ -162,10 +170,11 @@ export const useContent = create<ContentState>()((set) => ({
     repoKeyStored = input.repoKey;
     signatureStored = input.signature;
     storage = createContentStorage(input.repoKey, input.kind);
-    summariesByPath = new Map();
     set({
       repoKey: input.repoKey,
       signature: input.signature,
+      cacheReady: false,
+      articles: new Map(),
       status: 'checking',
       mode: null,
       progress: { done: 0, total: 0 },
@@ -186,20 +195,23 @@ export const useContent = create<ContentState>()((set) => ({
     const active = storage;
     const load = (async (): Promise<void> => {
       const snapshot = await active.load().catch(() => null);
-      if (epoch !== runEpoch || !snapshot) return;
+      if (epoch !== runEpoch || !snapshot || snapshot.meta.signature !== input.signature) return;
       await summarizeFiles(snapshot.files.values(), runEpoch);
       if (epoch !== runEpoch) return;
       set({
         treeSha: snapshot.meta.treeSha,
         lastSyncedAt: snapshot.meta.savedAt,
-        cachedCount: snapshot.meta.files.length,
-        status: 'checking',
+        cachedCount: snapshot.files.size,
+        indexed: snapshot.files.size,
       });
     })();
     preparing = load;
     void load
       .finally(() => {
-        if (preparing === load) preparing = null;
+        if (preparing === load) {
+          preparing = null;
+          set({ cacheReady: true });
+        }
       })
       .catch(() => {});
     await load.catch(() => {});
@@ -244,18 +256,18 @@ export const useContent = create<ContentState>()((set) => ({
             });
           },
           onLoaded: (snapshot: ContentSnapshot | null) => {
-            if (epoch !== runEpoch || !snapshot) return;
-            const missing = [...snapshot.files.values()].filter((file) => !summariesByPath.has(file.path));
+            if (epoch !== runEpoch || !snapshot || snapshot.meta.signature !== signature) return;
+            const { articles } = useContent.getState();
+            const missing = [...snapshot.files.values()].filter((file) => !articles.has(file.path));
             if (missing.length > 0) void summarizeFiles(missing, runEpoch);
           },
           onFiles: (files) => {
             if (epoch !== runEpoch) return;
-            mergeSummaries(files);
+            updateArticles(files);
           },
           onDeleted: (paths) => {
             if (epoch !== runEpoch) return;
-            for (const path of paths) summariesByPath.delete(path);
-            set({ summaries: sortedSummaries() });
+            updateArticles([], paths);
           },
         });
         if (epoch !== runEpoch) return null;
@@ -287,7 +299,7 @@ export const useContent = create<ContentState>()((set) => ({
   },
 
   fail: (message) => {
-    set({ status: 'error', error: message, progress: { done: 0, total: 0 } });
+    set({ status: 'error', error: message, counts: null, progress: { done: 0, total: 0 } });
   },
 
   clearLocal: async () => {
@@ -295,8 +307,8 @@ export const useContent = create<ContentState>()((set) => ({
     const active = storage;
     if (active) await active.clear().catch(() => false);
     dropContentMemory();
-    summariesByPath = new Map();
     set({
+      articles: new Map(),
       status: 'checking',
       mode: null,
       progress: { done: 0, total: 0 },
@@ -321,11 +333,12 @@ export const useContent = create<ContentState>()((set) => ({
     repoKeyStored = null;
     signatureStored = null;
     queued = Promise.resolve();
-    summariesByPath = new Map();
     dropContentMemory();
     set({
       repoKey: null,
       signature: null,
+      cacheReady: false,
+      articles: new Map(),
       status: 'idle',
       checkPending: false,
       mode: null,

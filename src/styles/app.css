@@ -1172,6 +1172,11 @@
   padding: 2px 0;
 }
 
+/* Sonner 默认的说明文字写死为深灰色。所有标准提示与确认条都跟随纸面主题。 */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--abs-ink-soft);
+}
+
 /* toast 的关闭按钮。sonner 在运行时注入无层级的 CSS，这里的覆盖必须同样无层级（不能进 @layer），
    并靠特异性取胜：基础 (0,4,0) > sonner 的 (0,3,0)，hover (0,6,0) > (0,5,0)。 */
 [data-sonner-toast][data-styled="true"] [data-close-button].abs-toast-close {

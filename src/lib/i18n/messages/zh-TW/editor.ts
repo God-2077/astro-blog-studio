@@ -3,6 +3,9 @@ import type { EditorMessages } from '../zh-CN/editor';
 const editor: EditorMessages = {
   backToDashboard: '回到工作室',
   readingFile: '讀取檔案',
+  cachedTitle: '已開啟本機快取',
+  cachedDescription: '暫時無法連線至 GitHub，內容可能不是最新版本。可先儲存草稿，恢復連線後再蓋章提交。',
+  offline: '目前離線，可先儲存草稿，連線後再提交。',
   readingTime: { one: '約 {count} 分鐘', other: '約 {count} 分鐘' },
   backup: {
     failedTitle: '本機草稿儲存失敗',

@@ -3,6 +3,9 @@ import type { EditorMessages } from '../zh-CN/editor';
 const editor: EditorMessages = {
   backToDashboard: 'ワークスペースに戻る',
   readingFile: 'ファイルを読み込み中',
+  cachedTitle: 'キャッシュから開きました',
+  cachedDescription: 'GitHub に接続できないため、内容が古い可能性があります。下書きを保存し、再接続後にコミットしてください。',
+  offline: 'オフラインです。下書きを保存し、再接続後にコミットしてください。',
   readingTime: { one: '約 {count} 分', other: '約 {count} 分' },
   backup: {
     failedTitle: 'このデバイスへの下書き保存に失敗しました',

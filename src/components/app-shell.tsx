@@ -22,7 +22,7 @@ export function AppShell() {
   const t = useT();
   const locale = useActiveLocale();
   const { mode, repo } = useGateway();
-  const { tree, model } = useTreeModel();
+  const { tree, model, fromCache } = useTreeModel();
   const navigate = useNavigate();
   const location = useLocation();
   const sidebarOpen = useUi((state) => state.sidebarOpen);
@@ -213,9 +213,9 @@ export function AppShell() {
             <TreePanel
               model={model}
               activePath={activePath}
-              isLoading={tree.isLoading}
+              isLoading={tree.isLoading || (fromCache && !model)}
               refreshing={contentPending}
-              error={tree.error}
+              error={fromCache && model?.files.length ? null : tree.error}
               onRetry={retryTree}
               onRefresh={() => void checkNow()}
             />
@@ -229,7 +229,7 @@ export function AppShell() {
 
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-1 pt-3 font-mono text-[9.5px] text-muted">
         <span className="flex items-center gap-2">
-          <span className={cn('inline-block size-1.5 rounded-full', tree.isError ? 'bg-danger' : 'bg-success')} />
+          <span className={cn('inline-block size-1.5 rounded-full', tree.isError || fromCache ? 'bg-danger' : 'bg-success')} />
           {mode === 'demo' ? t('shell.footer.demoMode') : t('shell.footer.liveMode')}
           {mode === 'live' && cachedCount > 0 ? ` · ${t('shell.footer.cached', { count: cachedCount })}` : ''}
         </span>
@@ -260,9 +260,9 @@ export function AppShell() {
             <TreePanel
               model={model}
               activePath={activePath}
-              isLoading={tree.isLoading}
+              isLoading={tree.isLoading || (fromCache && !model)}
               refreshing={contentPending}
-              error={tree.error}
+              error={fromCache && model?.files.length ? null : tree.error}
               onRetry={retryTree}
               onRefresh={() => void checkNow()}
             />

@@ -12,7 +12,7 @@ import { confirmAction } from '@/components/confirm-toast';
 import { FrontmatterForm } from '@/components/frontmatter-form';
 import { useResolvedTheme } from '@/components/theme-provider';
 import { Badge, ErrorNote, Field, Spinner } from '@/components/ui';
-import { useFile } from '@/hooks/use-data';
+import { useFile, useOnline } from '@/hooks/use-data';
 import { type BackupSnapshot, useEditorBackup } from '@/hooks/use-editor-backup';
 import { useParkPendingDraft } from '@/hooks/use-pending-draft';
 import { useRepoManager } from '@/hooks/use-repo-manager';
@@ -37,7 +37,7 @@ import {
   missingRequiredFieldNames,
 } from '@/lib/frontmatter/fields';
 import { useGateway } from '@/lib/gateway/context';
-import { mapError } from '@/lib/github/errors';
+import { isConnectionError, mapError } from '@/lib/github/errors';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
 import {
   composeDocument,
@@ -55,6 +55,7 @@ import { renderCommitMessage, resolveCommitTitle } from '@/lib/paths/commit-mess
 import { isMarkdownDocument, joinPath, normalizeRepoPath } from '@/lib/paths/paths';
 import { repoProfileKey, repoTokenKey } from '@/lib/repos/identity';
 import { formatInTimeZone } from '@/lib/utils/date';
+import { useContent } from '@/stores/content';
 import { useDrafts } from '@/stores/drafts';
 import { useEditorGuard } from '@/stores/editor';
 import { useLastCommit } from '@/stores/last-commit';
@@ -135,6 +136,18 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const setLastCommit = useLastCommit((state) => state.setCommit);
   const pendingDraft = usePendingPost((state) => state.draft);
   const file = useFile(isNew ? null : path);
+  const [draftReady, setDraftReady] = useState(!draftRequested);
+  const online = useOnline();
+  const offline = mode === 'live' && !online;
+  const syncFailed = useContent((state) => state.status === 'error');
+  const [writeFailed, setWriteFailed] = useState(false);
+  const showSaveDraft = draftRequested || offline || file.fromCache || (mode === 'live' && (syncFailed || writeFailed));
+  const cacheNotified = useRef(false);
+  useEffect(() => {
+    if (!file.fromCache || !draftReady || cacheNotified.current) return;
+    cacheNotified.current = true;
+    toast.info(t('editor.cachedTitle'), { description: t('editor.cachedDescription') });
+  }, [file.fromCache, draftReady, t]);
   /** Non .md/.mdx files are edited as one plain-text buffer, never as a document. */
   const plainText = path ? !isMarkdownDocument(path) : false;
 
@@ -169,7 +182,6 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const [sourceText, setSourceText] = useState('');
   const [originalText, setOriginalText] = useState('');
   const [pristine, setPristine] = useState(false);
-  const [draftReady, setDraftReady] = useState(!draftRequested);
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const [draftSaving, setDraftSaving] = useState(false);
   /** Set when a restored new-post backup was in source mode; consumed by the load effect. */
@@ -374,7 +386,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     repoKey,
     path,
     isNew,
-    ready: isNew ? true : Boolean(file.data) && !file.error && !file.isFetching,
+    ready: isNew || Boolean(file.data),
     // Opening a draft is an explicit choice; a crash backup must not cover it.
     skipPrompt: (isNew && pendingDraft?.path === path) || draftRequested,
     snapshot: backupSnapshot,
@@ -607,6 +619,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
 
   const applySaved = async (result: { sha: string; contentSha?: string; htmlUrl?: string }, text: string): Promise<void> => {
     const wasNew = isNew;
+    setWriteFailed(false);
     setDirty(false);
     setDraftSaved(false);
     setPristine(true);
@@ -644,7 +657,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   };
 
   const performSave = async (overrideSha?: string): Promise<void> => {
-    if (!path) return;
+    if (!path || offline) return;
     const { text, errors } = buildText();
     if (Object.keys(errors).length) {
       setFieldErrors(errors);
@@ -672,6 +685,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           setConflictOpen(true);
         }
       } else {
+        if (isConnectionError(error)) setWriteFailed(true);
         toast.error(error.message, { description: error.detail });
       }
     } finally {
@@ -836,7 +850,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const remote = useQuery({
     queryKey: ['lastModified', key, path, file.data?.sha],
     queryFn: () => (path && gateway.lastModified ? gateway.lastModified(path) : null),
-    enabled: Boolean(localTime && !isNew && file.data),
+    enabled: Boolean(localTime && !isNew && file.data && !file.fromCache && !offline),
     retry: false,
     staleTime: 60000,
   });
@@ -1019,12 +1033,12 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {draftRequested ? (
+              {showSaveDraft ? (
                 <button
                   type="button"
                   className="abs-btn abs-btn-ghost h-8 text-[10.5px]"
                   onClick={() => void handleSaveDraft()}
-                  disabled={draftSaving || saving}
+                  disabled={draftSaving || saving || backup.deferred}
                   aria-busy={draftSaving}
                   title={t('editor.draft.saveTooltip')}
                 >
@@ -1048,6 +1062,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   <button
                     type="button"
                     className="abs-btn abs-btn-ghost h-8 text-[10.5px]"
+                    disabled={offline}
                     onClick={() => {
                       setMoveTarget(path);
                       setMoveError(null);
@@ -1061,6 +1076,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   <button
                     type="button"
                     className="abs-btn abs-btn-ghost h-8 border-danger/40 text-[10.5px] text-danger"
+                    disabled={offline}
                     onClick={() => setDeleteOpen(true)}
                   >
                     <Trash2 aria-hidden className="size-3" />
@@ -1231,6 +1247,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 {backupEnabled && dirty && backup.status !== 'idle' ? (
                   <span className={backup.status === 'failed' ? 'text-warning' : undefined}>{backupStatusLabel}</span>
                 ) : null}
+                {offline ? <span className="text-warning">{t('editor.offline')}</span> : null}
                 {draftSavedAt ? (
                   <span className="text-muted">
                     {t('editor.draft.savedAt', {
@@ -1292,7 +1309,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                         handleSave();
                       }
                     }}
-                    disabled={saving || !repo.canPush}
+                    disabled={saving || draftSaving || !repo.canPush || offline}
+                    title={offline ? t('editor.offline') : undefined}
                     aria-label={isNew ? t('editor.commit.createAria') : t('editor.commit.saveAria')}
                   >
                     {t('editor.commit.stampTop')}
@@ -1334,7 +1352,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                       type="button"
                       className="abs-btn abs-btn-primary mt-2.5 w-full text-[11px]"
                       onClick={() => void performSave()}
-                      disabled={saving}
+                      disabled={saving || offline}
                     >
                       <Check aria-hidden className="size-3.5" />
                       {saving
@@ -1387,12 +1405,19 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 className="abs-btn text-[11px]"
                 onClick={() => {
                   setConflictOpen(false);
-                  void file.refetch();
+                  void file.refetch().then((result) => {
+                    if (result.error) toast.error(mapError(result.error).message);
+                  });
                 }}
               >
                 {t('editor.conflict.reload')}
               </button>
-              <button type="button" className="abs-btn abs-btn-primary text-[11px]" onClick={() => void handleOverwrite()}>
+              <button
+                type="button"
+                className="abs-btn abs-btn-primary text-[11px]"
+                disabled={offline}
+                onClick={() => void handleOverwrite()}
+              >
                 {t('editor.conflict.overwrite')}
               </button>
               <button type="button" className="abs-btn abs-btn-ghost text-[11px]" onClick={() => setConflictOpen(false)}>
@@ -1449,7 +1474,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 type="button"
                 className="abs-btn abs-btn-primary abs-btn-busy text-[11px]"
                 onClick={() => void handleMove()}
-                disabled={moving}
+                disabled={moving || offline}
               >
                 <span aria-live="polite">{moving ? t('editor.move.submitting') : t('editor.move.submit')}</span>
               </button>
@@ -1473,6 +1498,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               <AlarmDialog.Cancel className="abs-btn abs-btn-ghost text-[11px]">{t('common.cancel')}</AlarmDialog.Cancel>
               <AlarmDialog.Action
                 className="abs-btn border-danger bg-danger text-[11px] text-[var(--abs-on-danger)]"
+                disabled={offline}
                 onClick={() => void handleDelete()}
               >
                 {t('editor.delete.submit')}
@@ -1488,7 +1514,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           open={!backup.deferred}
           allowDefer
           comparison={compare(candidate.savedAt)}
-          remoteChanged={backupRemoteChanged(candidate, file.data?.sha ?? null)}
+          remoteChanged={backupRemoteChanged(candidate, file.fromCache ? null : (file.data?.sha ?? null))}
           savedAtLabel={candidateSavedAtLabel}
           charCount={candidateCharCount}
           onRestore={() => handleRestoreBackup(candidate)}

@@ -485,6 +485,132 @@ test.describe('first-run configuration import (mocked GitHub)', () => {
   });
 });
 
+test.describe('editing when GitHub is unavailable', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(
+      'https://api.github.com/**',
+      installGitHubMock({
+        patA: 'mock-a',
+        patB: '',
+        authSeen: new Map(),
+        graphqlCalls: new Map(),
+      }),
+    );
+    await page.goto('/');
+    await page.locator('input[placeholder="github_pat_…"]').fill('mock-a');
+    await page.locator('input[placeholder*="God-2077"]').fill(repoA);
+    await page.getByRole('radio', { name: '密码', exact: true }).check();
+    await page.locator('input[placeholder="设置一个密码"]').fill(password);
+    await page.getByRole('button', { name: /连接仓库/ }).click();
+    await expect(page.locator('footer')).toContainText('缓存 1 篇');
+  });
+
+  test('keeps the cached SHA and local edits through a failed refresh, reload, reconnect and conflict', async ({
+    page,
+    context,
+  }) => {
+    // 先在线读取一次，再让 HEAD 失败。60 秒内重开复用文件查询，刷新后只能用加密缓存。
+    await page.getByText('A 文章', { exact: true }).click();
+    await expect(page.locator('.cm-content')).toContainText('仓库 A 的正文');
+    await expect(page.getByText('已打开本机缓存')).toHaveCount(0);
+    await page.getByRole('main').getByRole('button', { name: '回到工作台' }).click();
+    let unreachable = true;
+    let fileReads = 0;
+    const writes: Array<{ sha?: string; content: string }> = [];
+    await page.route('https://api.github.com/**', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: apiHeaders() });
+      if (request.method() === 'GET' && request.url().includes('/contents/')) fileReads++;
+      if (request.method() === 'PUT') {
+        writes.push(request.postDataJSON());
+        return route.fulfill({ status: 409, headers: apiHeaders(), json: { message: 'Conflict' } });
+      }
+      if (unreachable) return route.abort('connectionfailed');
+      if (request.url().includes('/git/trees/')) {
+        return route.fulfill({ headers: apiHeaders(), json: { sha: 'new-tree', tree: [], truncated: false } });
+      }
+      return route.fallback();
+    });
+    await page.locator('main').getByRole('button', { name: '检查更新', exact: true }).click();
+    await expect(page.locator('main').getByText(/暂时无法连接 GitHub/)).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: '检查更新', exact: true })).toBeEnabled();
+    await page.getByText('A 文章', { exact: true }).click();
+    await expect(page.getByText('已打开本机缓存')).toHaveCount(1);
+    expect(fileReads).toBe(0);
+    const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
+    await title.fill('断网时修改的标题');
+    await expect(page.getByText(/本机草稿已保存/)).toBeVisible();
+    await page.reload();
+    await page.locator('input[type="password"]').fill(password);
+    await page.getByRole('button', { name: /揭开封印/ }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '恢复草稿' }).click();
+    await expect(title).toHaveValue('断网时修改的标题');
+
+    await context.setOffline(true);
+    await expect(page.locator('.abs-stamp')).toBeDisabled();
+    unreachable = false;
+    await context.setOffline(false);
+    await expect(page.locator('.abs-stamp')).toBeEnabled();
+    await expect(page.locator('.abs-tree-row')).toHaveCount(0);
+    await expect(title).toHaveValue('断网时修改的标题');
+    expect(writes).toHaveLength(0);
+    await page.locator('.abs-stamp').click();
+    await page.getByRole('button', { name: '确认盖章' }).click();
+    await expect(page.getByRole('dialog').getByText('远端文件已经变化')).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.sha).toBe('blob-a');
+    expect(Buffer.from(writes[0]?.content ?? '', 'base64').toString()).toContain('断网时修改的标题');
+    await expect(title).toHaveValue('断网时修改的标题');
+  });
+
+  test('allows local creation, but never opens a blank file or masks permission and missing-file responses', async ({
+    page,
+  }) => {
+    let status = 503;
+    await page.route('**/contents/**', (route) => route.fulfill({ status, headers: apiHeaders(), json: {} }));
+    await page.goto('/#/edit?path=src/uncached.md');
+    await expect(page.locator('main [role=alert]')).toContainText('GitHub 返回了服务器错误');
+    await expect(page.locator('.cm-editor')).toHaveCount(0);
+    await expect(page.getByText(/在此路径新建/)).toHaveCount(0);
+    status = 403;
+    await page.goto('/#/edit?path=src/content/blog/a.md');
+    await expect(page.locator('main [role=alert]')).toContainText('令牌没有这个仓库');
+    await expect(page.locator('.cm-editor')).toHaveCount(0);
+    status = 404;
+    await page.locator('main').getByRole('button', { name: '重试' }).click();
+    await expect(page.getByText(/在此路径新建/)).toBeVisible();
+    status = 503;
+    await page.locator('main').getByRole('button', { name: '重试' }).click();
+    await expect(page.getByText('已打开本机缓存')).toBeVisible();
+    await expect(page.locator('.cm-content')).toContainText('仓库 A 的正文');
+    await page.getByRole('main').getByRole('button', { name: '回到工作台' }).click();
+    await page.route('https://api.github.com/**', (route) => route.abort());
+    await page.locator('main').getByRole('button', { name: '检查更新', exact: true }).click();
+    await expect(page.locator('main').getByText(/暂时无法连接 GitHub/)).toBeVisible();
+    await page.locator('main').getByRole('button', { name: '新建文章' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('标题', { exact: true }).fill('本机新稿');
+    await dialog.getByRole('button', { name: '开始起草' }).click();
+    await expect(page.getByText(/本机草稿已保存/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '保存草稿', exact: true })).toBeVisible();
+    const creates: Array<{ sha?: string }> = [];
+    await page.route('**/contents/**', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      creates.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 201,
+        headers: apiHeaders(),
+        json: { commit: { sha: 'created' }, content: { sha: 'new' } },
+      });
+    });
+    await page.locator('.abs-stamp').click();
+    await page.getByRole('button', { name: '确认创建' }).click();
+    await expect(page.getByText('已创建并提交 · 1 个提交')).toBeVisible();
+    expect(creates).toHaveLength(1);
+    expect(creates[0]).not.toHaveProperty('sha');
+  });
+});
+
 test.describe('unlock return (mocked GitHub)', () => {
   test('returns to the page that was locked after unlocking', async ({ page }) => {
     const state: RepoMockState = {
@@ -570,7 +696,8 @@ test.describe('plain text files (mocked GitHub)', () => {
     await page.getByRole('button', { name: '保存设置' }).click();
     await expect(page.getByText('设置已保存').last()).toBeVisible();
 
-    await page.locator('.abs-brand').click();
+    // 顶栏按钮横跨到页面中央，点击左侧印章避开刚弹出的「设置已保存」提示。
+    await page.locator('.abs-brand .abs-seal').click();
     const tree = page.locator('aside');
     const plain = tree.getByRole('button', { name: 'plain.txt', exact: true });
     await expect(plain).toBeVisible({ timeout: 30_000 });

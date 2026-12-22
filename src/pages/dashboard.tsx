@@ -29,7 +29,7 @@ export function DashboardPage() {
   const t = useT();
   const locale = useActiveLocale();
   const { mode, config, repo } = useGateway();
-  const { tree, model } = useTreeModel();
+  const { tree, model, fromCache } = useTreeModel();
   const content = useContent();
   const { checkNow, busy, pending } = useContentActions();
   const [params, setParams] = useSearchParams();
@@ -61,13 +61,16 @@ export function DashboardPage() {
   const drafts = content.summaries.filter((item) => item.draft).length;
   const encrypted = content.summaries.filter((item) => item.encrypted).length;
   const isSyncing = content.status === 'checking' || content.status === 'loading' || content.status === 'updating';
-  const isLoadingFirst = content.summaries.length === 0 && content.status !== 'ready' && content.status !== 'error';
+  const isLoadingFirst = !content.cacheReady || (content.summaries.length === 0 && isSyncing);
+  const indexLabel = fromCache ? t('dashboard.cache.local') : t('dashboard.stats.basedOn', { count: content.indexed });
   const statsLoading = content.summaries.length === 0 && isSyncing;
-  const summaryLabel = isSyncing
-    ? t('dashboard.summary.syncing', { done: content.progress.done, total: content.progress.total || content.indexed })
-    : content.indexed > 0
-      ? t('dashboard.summary.all', { count: content.indexed })
-      : t('dashboard.summary.frontmatter');
+  const summaryLabel = fromCache
+    ? t('dashboard.cache.entries', { count: content.summaries.length })
+    : isSyncing
+      ? t('dashboard.summary.syncing', { done: content.progress.done, total: content.progress.total || content.indexed })
+      : content.indexed > 0
+        ? t('dashboard.summary.all', { count: content.indexed })
+        : t('dashboard.summary.frontmatter');
   const syncLabel =
     content.status === 'loading' || content.status === 'updating'
       ? t('dashboard.actions.sync.syncing')
@@ -186,27 +189,37 @@ export function DashboardPage() {
           </div>
         </section>
 
-        {tree.error ? <ErrorNote error={tree.error} onRetry={() => void tree.refetch()} className="mt-4" /> : null}
-        {tree.data?.truncated ? (
+        {fromCache ? (
+          <p className="mt-3 rounded-xl border border-butter bg-butter/40 px-3 py-2 text-[11.5px] text-ink-soft" role="status">
+            {t('dashboard.offline')}
+          </p>
+        ) : tree.error ? (
+          <ErrorNote error={tree.error} onRetry={() => void tree.refetch()} className="mt-4" />
+        ) : (
+          <ContentSyncStatus
+            status={effectiveStatus}
+            mode={content.mode}
+            progress={content.progress}
+            counts={content.counts}
+            persist={content.persist}
+            error={content.error}
+            onRetry={() => void checkNow({ notify: true })}
+          />
+        )}
+        {!fromCache && tree.data?.truncated ? (
           <p className="mt-2 px-1 font-mono text-[9.5px] text-muted">{t('dashboard.treeTruncated')}</p>
         ) : null}
 
-        <ContentSyncStatus
-          status={effectiveStatus}
-          mode={content.mode}
-          progress={content.progress}
-          counts={content.counts}
-          persist={content.persist}
-          error={content.error}
-          onRetry={() => void checkNow({ notify: true })}
-        />
-
         <section className="mt-4 grid grid-cols-3 gap-2 sm:gap-2.5" aria-label={t('dashboard.stats.label')}>
           <div className="abs-sticky bg-mint-2 rotate-[-0.7deg]">
-            <span className="abs-sticky-label">{t('dashboard.stats.posts')}</span>
+            <span className="abs-sticky-label">{t(fromCache ? 'dashboard.cache.local' : 'dashboard.stats.posts')}</span>
             <strong className="abs-sticky-value">{model ? model.totalMarkdown : '—'}</strong>
             <span className="abs-sticky-hint">
-              {model ? t('dashboard.stats.excluded', { count: model.excludedCount }) : t('dashboard.stats.reading')}
+              {fromCache
+                ? repo.defaultBranch
+                : model
+                  ? t('dashboard.stats.excluded', { count: model.excludedCount })
+                  : t('dashboard.stats.reading')}
             </span>
           </div>
           <div className="abs-sticky bg-butter rotate-[0.5deg]">
@@ -218,7 +231,7 @@ export function DashboardPage() {
                     done: content.progress.done,
                     total: content.progress.total || content.indexed,
                   })
-                : t('dashboard.stats.basedOn', { count: content.indexed })}
+                : indexLabel}
             </span>
           </div>
           <div className="abs-sticky bg-blush rotate-[-0.3deg]">
@@ -230,7 +243,7 @@ export function DashboardPage() {
                     done: content.progress.done,
                     total: content.progress.total || content.indexed,
                   })
-                : t('dashboard.stats.basedOn', { count: content.indexed })}
+                : indexLabel}
             </span>
           </div>
         </section>
@@ -336,6 +349,8 @@ export function DashboardPage() {
                     </li>
                   ))}
                 </ul>
+              ) : fromCache ? (
+                <p className="py-6 text-center text-[11.5px] text-muted">{t('dashboard.noCache')}</p>
               ) : !model || model.files.length === 0 ? (
                 <div className="py-6">
                   <EmptyState

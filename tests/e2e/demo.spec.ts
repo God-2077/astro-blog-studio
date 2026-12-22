@@ -9,9 +9,12 @@ async function answerConfirm(page: Page, label: string): Promise<void> {
   await expect(confirm).toBeHidden();
 }
 
-/** 读取编辑器里每种语法 token 的颜色，并换算成对纸面的对比度。 */
-async function tokenContrast(page: Page): Promise<Array<{ color: string; ratio: number }>> {
-  return page.evaluate(() => {
+/** 从浏览器实际渲染的文字与纸面色计算对比度。 */
+async function tokenContrast(
+  page: Page,
+  toast?: 'success' | 'error' | 'confirm',
+): Promise<Array<{ color: string; ratio: number }>> {
+  return page.evaluate((toast) => {
     const parse = (value: string): [number, number, number] => {
       const text = value.trim();
       if (text.startsWith('#')) {
@@ -42,16 +45,26 @@ async function tokenContrast(page: Page): Promise<Array<{ color: string; ratio: 
       return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
     };
 
-    const root = document.querySelector('.cm-content');
-    if (!root) throw new Error('editor content not found');
-    const paper = getComputedStyle(document.documentElement).getPropertyValue('--abs-paper');
+    const selector =
+      toast === 'confirm' ? '[data-sonner-toast]:has([data-abs-confirm])' : `[data-sonner-toast][data-type="${toast}"]`;
+    const root = document.querySelector(toast ? selector : '.cm-content');
+    if (!root) throw new Error('contrast target missing');
+    const paper = toast
+      ? getComputedStyle(root).backgroundColor
+      : getComputedStyle(document.documentElement).getPropertyValue('--abs-paper');
+    const elements =
+      toast === 'confirm'
+        ? 'legend, p, button'
+        : toast
+          ? '[data-title], [data-description], [data-close-button]'
+          : 'span[class]';
     const colors = new Map<string, number>();
-    for (const span of root.querySelectorAll('span[class]')) {
+    for (const span of root.querySelectorAll(elements)) {
       const color = getComputedStyle(span).color;
       colors.set(color, contrast(parse(color), parse(paper)));
     }
     return [...colors].map(([color, ratio]) => ({ color, ratio }));
-  });
+  }, toast);
 }
 
 test.describe('demo mode', () => {
@@ -873,6 +886,7 @@ test.describe('demo mode', () => {
 
   test('restores a form draft after reload, then clears it on save', async ({ page }) => {
     page.on('dialog', (dialog) => void dialog.accept());
+    await page.emulateMedia({ colorScheme: 'dark' });
 
     await page.goto('/?demo=1');
     await page.locator('.abs-tree-row').filter({ hasText: 'note' }).first().click();
@@ -893,6 +907,10 @@ test.describe('demo mode', () => {
 
     await expect(frontmatter.locator('input.abs-input').first()).toHaveValue('本机草稿标题');
     await expect(page.getByText('未保存').first()).toBeVisible();
+    await expect(page.getByText('保存前不会提交；确认后再盖章。')).toBeVisible();
+    for (const token of await tokenContrast(page, 'success')) {
+      expect(token.ratio, token.color).toBeGreaterThanOrEqual(4.5);
+    }
 
     await page.locator('.abs-stamp').click();
     await expect(page.getByRole('button', { name: '确认盖章' })).toBeVisible();
@@ -992,6 +1010,32 @@ test.describe('demo mode', () => {
     const frontmatter = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' });
     await expect(frontmatter.locator('input.abs-input').first()).toHaveValue('E2E 草稿新稿');
     await expect(page.locator('.cm-content')).toContainText('新稿草稿正文');
+  });
+
+  test('keeps error and confirmation toasts readable on both night and day paper', async ({ page }) => {
+    await page.goto('/?demo=1');
+    await page.locator('.abs-tree-row').filter({ hasText: 'note' }).first().click();
+    await page.locator('.abs-tree-row').filter({ hasText: '便笺-Markdown-备忘单.md' }).click();
+    await page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first().fill('');
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme === 'dark' ? 'night' : 'day');
+      await page.locator('.abs-stamp').click();
+      await page.getByRole('button', { name: '确认盖章' }).click();
+      await expect(page.getByText('有必填字段为空或格式不正确。')).toBeVisible();
+      const error = await tokenContrast(page, 'error');
+      expect(error.length).toBeGreaterThanOrEqual(2);
+      await page.getByRole('button', { name: '关闭提示' }).click();
+      await page.keyboard.press('Escape');
+      await page.getByRole('main').getByRole('button', { name: '回到工作台', exact: true }).click();
+      await expect(page.locator('[data-abs-confirm] p')).toBeVisible();
+      const confirm = await tokenContrast(page, 'confirm');
+      expect(confirm.length).toBeGreaterThanOrEqual(3);
+      for (const token of [...error, ...confirm]) {
+        expect(token.ratio, `${token.color} in ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+      }
+      await answerConfirm(page, '继续编辑');
+    }
   });
 
   test('keeps markdown syntax readable in both night and day themes', async ({ page }) => {

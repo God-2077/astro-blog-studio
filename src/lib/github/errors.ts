@@ -30,6 +30,7 @@ const MESSAGE_KEYS: Record<ErrorCode, MessageKey> = {
 interface HttpLike {
   status?: number;
   message?: string;
+  cause?: unknown;
   response?: {
     headers?: Record<string, string>;
     data?: { message?: string };
@@ -67,6 +68,9 @@ export function mapError(error: unknown): AppError {
   const retryAfter = headers['retry-after'];
 
   if (candidate?.name === 'HttpError' || candidate?.name === 'RequestError') {
+    // Octokit 会把 fetch 连接失败和超时包装成没有 HTTP 响应的 500。
+    if (!candidate.response && status === 500 && candidate.cause) return new AppError('NETWORK');
+    if (status === 408) return new AppError('NETWORK', { status });
     if (status === 401) return new AppError('AUTH_INVALID', { status });
     if (status === 403 && remaining === '0') {
       return new AppError('RATE_LIMITED', { status, resetAt: reset ? Number(reset) * 1000 : undefined });
@@ -90,8 +94,16 @@ export function mapError(error: unknown): AppError {
     if (status && status >= 500) return new AppError('SERVER', { status });
   }
 
+  if (candidate?.name === 'TimeoutError') return new AppError('NETWORK');
   if (error instanceof TypeError) return new AppError('NETWORK', { detail: error.message });
   return new AppError('UNKNOWN', { detail: error instanceof Error ? error.message : String(error) });
+}
+
+/** 只有连接故障或服务暂不可用时才允许回退，不能掩盖令牌、权限和文件不存在等错误。 */
+export function isConnectionError(error: unknown): boolean {
+  if (!error) return false;
+  const { code } = mapError(error);
+  return code === 'NETWORK' || code === 'SERVER';
 }
 
 export function isWriteConflict(error: unknown): boolean {

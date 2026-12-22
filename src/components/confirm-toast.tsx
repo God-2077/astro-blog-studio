@@ -59,7 +59,7 @@ function ConfirmCard({
     >
       <legend className="pt-2.5 font-display block text-[13px] font-bold leading-relaxed text-ink">{message}</legend>
       {description ? (
-        <p id={descriptionId} className="mt-1 text-[11px] leading-relaxed text-muted">
+        <p id={descriptionId} className="mt-1 text-[11px] leading-relaxed text-ink-soft">
           {description}
         </p>
       ) : null}

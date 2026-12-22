@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useContentActions, useContentSync } from '@/hooks/use-content-sync';
 import { defaultSettings } from '@/lib/config/defaults';
 import { demoContentConfig, demoRepo } from '@/lib/demo/fixtures';
@@ -61,6 +61,9 @@ function Probe() {
       <span data-testid="pending">{String(pending)}</span>
       <button type="button" onClick={() => void checkNow()}>
         check
+      </button>
+      <button type="button" onClick={() => void checkNow({ forceFull: true })}>
+        full
       </button>
     </div>
   );
@@ -156,5 +159,21 @@ describe('local article cache', () => {
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe('true'));
     expect(screen.getByTestId('busy').textContent).toBe('true');
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe('false'), { timeout: 3000 });
+  });
+
+  it('keeps cached files when a forced refresh cannot reach HEAD and recovers on retry', async () => {
+    const gateway = new CountingGateway(buildSeed(2));
+    renderProbe(gateway);
+    await waitForCount(2);
+    const articles = useContent.getState().articles;
+    vi.spyOn(gateway, 'getTree').mockRejectedValueOnce(new TypeError('offline'));
+    await userEvent.click(screen.getByRole('button', { name: 'full' }));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('error'));
+    expect(screen.getByTestId('busy').textContent).toBe('false');
+    expect(useContent.getState().articles).toBe(articles);
+    expect(articles.size).toBe(2);
+    await userEvent.click(screen.getByRole('button', { name: 'check' }));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    expect(gateway.batchCalls).toBe(1);
   });
 });

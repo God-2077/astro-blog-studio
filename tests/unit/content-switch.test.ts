@@ -56,8 +56,10 @@ describe('switching repositories reuses the encrypted article cache', () => {
     });
     expect(reads).toHaveLength(1);
     expect(useContent.getState().cachedCount).toBe(1);
+    expect(useContent.getState().articles.get(fileA.path)?.file).toEqual(fileA);
 
     await useContent.getState().prepare({ repoKey: repoB, signature: signatureA, kind: 'live' });
+    expect(useContent.getState().articles.size).toBe(0);
     await useContent.getState().syncWithTree({
       chunks: [targets([fileB])],
       treeSha: 'tree-b',
@@ -71,8 +73,10 @@ describe('switching repositories reuses the encrypted article cache', () => {
 
     // Switch cleanup: drop only the in-memory views, never IndexedDB.
     useContent.getState().reset();
+    expect(useContent.getState().articles.size).toBe(0);
     await useContent.getState().prepare({ repoKey: repoA, signature: signatureA, kind: 'live' });
     expect(useContent.getState().cachedCount).toBe(1);
+    expect(useContent.getState().articles.get(fileA.path)?.file).toEqual(fileA);
 
     const result = await useContent.getState().syncWithTree({
       chunks: [targets([fileA])],
@@ -89,5 +93,29 @@ describe('switching repositories reuses the encrypted article cache', () => {
     expect(useContent.getState().status).toBe('ready');
     expect(useContent.getState().summaries.map((summary) => summary.title)).toContain('A 仓库文章');
     expect(useContent.getState().summaries.map((summary) => summary.title)).not.toContain('B 仓库文章');
+  });
+
+  it('does not offer articles from a different branch or configuration while offline', async () => {
+    const state = useContent.getState();
+    const profile = { repoKey: repoA, signature: signatureA, kind: 'live' } as const;
+    await state.prepare(profile);
+    await state.syncWithTree({
+      chunks: [targets([fileA])],
+      treeSha: 'tree-a',
+      truncated: false,
+      readFiles: async () => [fileA],
+      concurrency: 1,
+      visibleTotal: 1,
+      indexed: 1,
+    });
+    for (const change of [{ repoKey: repoA.replace('@main', '@other') }, { signature: 'other' }]) {
+      state.reset();
+      await state.prepare({ ...profile, ...change });
+      expect(useContent.getState().cacheReady).toBe(true);
+      expect(useContent.getState().articles.size).toBe(0);
+      expect(useContent.getState().summaries).toEqual([]);
+    }
+    await state.prepare(profile);
+    expect(useContent.getState().articles.get(fileA.path)?.file).toEqual(fileA);
   });
 });

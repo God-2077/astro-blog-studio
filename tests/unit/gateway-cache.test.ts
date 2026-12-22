@@ -29,6 +29,17 @@ function createGateway(fetchImpl: typeof fetch): LiveGateway {
  * HTTP cache.
  */
 describe('LiveGateway HTTP cache policy', () => {
+  it('maps unavailable and timed out GitHub reads to connection failures', async () => {
+    const controller = new AbortController();
+    controller.abort(new DOMException('timeout', 'TimeoutError'));
+    const gateway = createGateway(async (_, init) => {
+      init?.signal?.throwIfAborted();
+      throw new TypeError('Failed to fetch');
+    });
+    await expect(gateway.getTree()).rejects.toMatchObject({ code: 'NETWORK' });
+    await expect(gateway.readFile('src/a.md', controller.signal)).rejects.toMatchObject({ code: 'NETWORK' });
+  });
+
   it('sends Octokit tree reads with cache no-store', async () => {
     const calls: FetchCall[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -10,6 +10,9 @@ const dashboard: DashboardMessages = {
     new: '新規',
   },
   treeTruncated: 'ファイルツリーが GitHub で切り詰められたため、インデックスが不完全な可能性があります。',
+  offline:
+    'GitHub に接続できません。記事の新規作成、キャッシュ済みの記事の編集、この端末への下書き保存は引き続き利用できます。',
+  noCache: 'この端末にキャッシュされた記事はありません。オンラインで同期すると、オフラインでも編集できます。',
   summary: {
     syncing: '同期中 {done} / {total}',
     all: { one: 'リポジトリ全体で {count} 件', other: 'リポジトリ全体で {count} 件' },

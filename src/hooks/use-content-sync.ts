@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
-import { useTreeModel } from '@/hooks/use-data';
+import { useTree } from '@/hooks/use-data';
 import { clampIndexConcurrency } from '@/lib/config/schema';
 import { contentRepoKey, contentSignature } from '@/lib/content/model';
 import type { SyncResult } from '@/lib/content/sync';
@@ -9,7 +9,7 @@ import { useGateway } from '@/lib/gateway/context';
 import { mapError } from '@/lib/github/errors';
 import { useT } from '@/lib/i18n/react';
 import { INDEX_CHUNK_SIZE, MAX_INDEX_FILES, planIndex } from '@/lib/posts/summary';
-import { buildTreeModel } from '@/lib/tree/model';
+import { buildTreeModel, type TreeModel } from '@/lib/tree/model';
 import { useContent } from '@/stores/content';
 import { useSettings } from '@/stores/settings';
 
@@ -29,10 +29,7 @@ function isBusyStatus(status: string): boolean {
 }
 
 /** Config/spec files stay in the tree but must never enter the post cache. */
-function contentFilesForPlan(
-  model: NonNullable<ReturnType<typeof useTreeModel>['model']>,
-  config: { daybook: boolean; extensions: string[] },
-) {
+function contentFilesForPlan(model: TreeModel, config: { daybook: boolean; extensions: string[] }) {
   if (!config.daybook) return model.files;
   return model.files.filter((file) => isDaybookContentPath(file.path, config.extensions));
 }
@@ -45,7 +42,7 @@ function contentFilesForPlan(
  */
 export function useContentSync(): void {
   const { gateway, repo, config, mode } = useGateway();
-  const { tree, model } = useTreeModel();
+  const tree = useTree();
   const indexConcurrency = useSettings((state) => state.content.indexConcurrency);
   const repoKey = contentRepoKey(mode, repo, repo.defaultBranch);
   const signature = contentSignature(config);
@@ -56,7 +53,13 @@ export function useContentSync(): void {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: repo/config changes reset the cache identity even when React Query reuses the same tree object
   useEffect(() => {
-    if (!tree.data || !model) return;
+    if (tree.error) {
+      useContent.getState().fail(mapError(tree.error).message);
+      return;
+    }
+    // 手动检查拿到新树后会自行同步，特别是强制全量时，避免在清理缓存前再排一次增量。
+    if (!tree.data || useContent.getState().checkPending) return;
+    const model = buildTreeModel(tree.data.entries, config);
     const plan = planIndex(contentFilesForPlan(model, config), INDEX_CHUNK_SIZE, MAX_INDEX_FILES);
     void useContent.getState().syncWithTree({
       chunks: plan.chunks,
@@ -67,13 +70,13 @@ export function useContentSync(): void {
       visibleTotal: plan.total,
       indexed: plan.indexed,
     });
-  }, [tree.data, model, gateway, indexConcurrency, repoKey, signature]);
+  }, [tree.data, tree.error, config, gateway, indexConcurrency, repoKey, signature]);
 }
 
 /** Explicit user actions: dashboard "检查更新" and settings "强制全量更新". */
 export function useContentActions(): ContentActions {
   const { gateway, repo, config, mode } = useGateway();
-  const { tree } = useTreeModel();
+  const tree = useTree();
   const indexConcurrency = useSettings((state) => state.content.indexConcurrency);
   const pending = useContent((state) => state.checkPending);
   const busy = useContent((state) => state.checkPending || isBusyStatus(state.status));
@@ -104,7 +107,6 @@ export function useContentActions(): ContentActions {
       };
 
       try {
-        if (forceFull) await state.clearLocal();
         // Idempotent: returns immediately when this repo/config is already prepared.
         await state.prepare({ repoKey, signature, kind: mode });
 
@@ -114,10 +116,12 @@ export function useContentActions(): ContentActions {
         } catch (caught) {
           return failWith(mapError(caught).message);
         }
-        if (!fresh.data) {
+        // 刷新失败时查询里仍可能有上一次的树。确认新树可用后才能清空本机副本。
+        if (fresh.error || !fresh.data) {
           return failWith(fresh.error ? mapError(fresh.error).message : t('errors.hooks.treeFailed'));
         }
 
+        if (forceFull) await state.clearLocal();
         const freshModel = buildTreeModel(fresh.data.entries, config);
         const plan = planIndex(contentFilesForPlan(freshModel, config), INDEX_CHUNK_SIZE, MAX_INDEX_FILES);
         const result = await useContent.getState().syncWithTree({

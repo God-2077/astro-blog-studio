@@ -10,6 +10,8 @@ const dashboard: DashboardMessages = {
     new: 'New',
   },
   treeTruncated: 'GitHub truncated the file tree; the index may be incomplete.',
+  offline: 'GitHub is unreachable. You can still create posts, edit cached posts and save drafts on this device.',
+  noCache: 'No posts are cached on this device yet. Sync online to edit them offline.',
   summary: {
     syncing: 'Syncing {done} / {total}',
     all: { one: 'All {count} posts', other: 'All {count} posts' },

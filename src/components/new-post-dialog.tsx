@@ -54,6 +54,7 @@ export function NewPostDialog({
   const [error, setError] = useState<string | null>(null);
   const [parking, setParking] = useState(false);
   const filenameRef = useRef<HTMLInputElement>(null);
+  const wasOpen = useRef(false);
 
   const folders = useMemo(
     () => (model ? collectFolders(model.nodes).map((folder) => joinPath(config.rootDir, folder.path)) : []),
@@ -61,7 +62,10 @@ export function NewPostDialog({
   );
 
   useEffect(() => {
-    if (!open) return;
+    // 缓存解密或重新联网可能更新目录，不能清空用户正在输入的新稿。
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening) return;
     setTitle('');
     setFilename('');
     setError(null);

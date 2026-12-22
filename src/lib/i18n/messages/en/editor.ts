@@ -3,6 +3,9 @@ import type { EditorMessages } from '../zh-CN/editor';
 const editor: EditorMessages = {
   backToDashboard: 'Back to Studio',
   readingFile: 'Reading file',
+  cachedTitle: 'Opened a cached copy',
+  cachedDescription: 'GitHub is unreachable. This copy may be out of date. Save a draft locally and commit when you reconnect.',
+  offline: 'Offline. Save a draft now and commit when you reconnect.',
   readingTime: { one: 'About {count} min', other: 'About {count} min' },
   backup: {
     failedTitle: 'Local draft save failed',
