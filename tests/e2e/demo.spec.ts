@@ -1125,7 +1125,8 @@ test('quick edit creates a missing file only after stamp confirmation', async ({
   await page.locator('.cm-content').click();
   await page.keyboard.press('Control+s');
   await expect(page).toHaveURL(/new=1/);
-  await page.getByRole('button', { name: '确认创建' }).click();
+  await expect(page.getByRole('button', { name: '确认创建' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '保存并提交' })).toBeVisible();
   await page.keyboard.press('Control+s');
   await expect(page.getByRole('button', { name: '确认盖章' })).toBeVisible();

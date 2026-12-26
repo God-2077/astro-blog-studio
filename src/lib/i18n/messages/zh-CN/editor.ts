@@ -128,6 +128,13 @@ const editor = {
     hint: '纯文本文件：不解析 frontmatter、不显示预览；保存时只还原原有的换行与 BOM。',
   },
   preview: {
+    ok: 'OK',
+    tab: '预览',
+    expand: '全屏预览',
+    collapse: '退出全屏',
+    task: '任务 {index}',
+    diagram: 'Mermaid 图表',
+    diagramError: '图表无法显示，请检查 Mermaid 语法或移除外部资源。',
     live: '预览 · 实时',
     warnings: { one: '{count} 个净化提示', other: '{count} 个净化提示' },
   },

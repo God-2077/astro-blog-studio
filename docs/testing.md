@@ -15,9 +15,9 @@
 ```bash
 cp .env.example .env.local   # 填入测试 PAT / 仓库
 pnpm test:seed               # 测试仓库为空时也能创建首个提交
-pnpm test                    # 362 个单元测试（路径、frontmatter 字段/text 与默认值/排序、编码、vault 多仓库 PAT/迁移/双因子/导出前密码复核/批量替换、自动保存草稿加密、预览、批量读取、GitHub 请求 no-store 缓存策略、本机文章缓存与增量 diff/同步、切换仓库缓存复用、更新轮询、自动保存草稿、自动锁定（仅密码且直接锁定）、表单切源文件的宽松字段处理、设置导出/导入文档、排序/分页、检查中状态、i18n 语言检测/四语键与占位符/复数/回退/useT）
+pnpm test                    # 367 个单元测试（路径、frontmatter 字段/text 与默认值/排序、编码、vault 多仓库 PAT/迁移/双因子/导出前密码复核/批量替换、自动保存草稿加密、预览、批量读取、GitHub 请求 no-store 缓存策略、本机文章缓存与增量 diff/同步、切换仓库缓存复用、更新轮询、自动保存草稿、自动锁定（仅密码且直接锁定）、表单切源文件的宽松字段处理、设置导出/导入文档、排序/分页、检查中状态、i18n 语言检测/四语键与占位符/复数/回退/useT）
 pnpm test:live               # 8 个真实 GitHub 集成测试（会创建/移动/删除 src/_e2e/*，最后清理）
-pnpm test:e2e                # 57 个 Playwright 测试（1 setup + 48 demo/多仓库 mock/i18n + 4 live + 4 PWA；live 需 .env.local）
+pnpm test:e2e                # 61 个 Playwright 测试（1 setup + 51 demo/多仓库 mock/i18n + 4 live + 5 PWA；live 需 .env.local）
 pnpm test:e2e:pwa            # 只跑 PWA 组（会先 vite build 再 vite preview）
 pnpm pwa:icons               # 重新生成 public/icon-*.png（零依赖脚本）
 pnpm test:clean              # 兜底清理 src/_e2e/*
@@ -25,6 +25,9 @@ pnpm verify                  # typecheck + lint + unit + build
 ```
 
 ## 覆盖清单
+
+- `render.test.ts` 和 `settings-schema.test.ts` 验证四种数学分隔符、注音与金额、代码示例、任务定位、图表回退及旧布局兼容性。
+- `preview.demo.spec.ts` 验证任务勾选与撤销、全屏下保存和取消、源文件模式的同名嵌套项、390px 分段切换及 Mermaid 有效与错误示例。`demo.spec.ts` 还验证新稿快捷键确认。`pwa.spec.ts` 在断网后首次绘制图表并检查公式字体。
 
 - 离线写作由 `offline.pwa.spec.ts` 和 `repos.mock.spec.ts` 覆盖。生产构建断网刷新后解锁，搜索中文路径、编辑 CRLF 源文件、新建 daybook 文章、检查重名并重新打开本机草稿。另测浏览器在线但 GitHub 连接失败、503、403、404、未缓存文件、普通新稿首次提交以及重连后保留原 SHA 和 409 冲突。
 - `demo.spec.ts` 根据浏览器渲染的前景色与背景色验证夜间恢复草稿提示，以及昼夜两种主题下的错误提示、确认条和操作按钮，对比度均须达到 4.5:1。

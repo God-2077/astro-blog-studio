@@ -31,7 +31,7 @@ astro-blog-studio/
 │  │  ├─ gateway/          # GatewayProvider（live/demo）
 │  │  ├─ i18n/             # 四语词典（zh-CN/zh-TW/ja/en）、语言检测、t()/useT()
 │  │  ├─ github/           # LiveGateway（Octokit）、fixture、错误映射
-│  │  ├─ markdown/         # frontmatter 文档模型、marked + DOMPurify 渲染
+│  │  ├─ markdown/         # frontmatter 文档模型、Marked + DOMPurify、KaTeX、Mermaid、任务定位
 │  │  ├─ paths/            # 路径归一化、排除匹配、提交模板
 │  │  ├─ pwa/              # 版本检测（节流/可见性/在线状态）
 │  │  ├─ repos/            # 仓库身份、仓库级配置档案、活动配置快照
@@ -64,6 +64,13 @@ astro-blog-studio/
 - **删除**：创建一个删除提交；Git 历史仍可恢复。
 - **提交消息占位符**：`{path}` 目标路径、`{title}` 文章标题（缺失时回退文件名去扩展名）、`{oldPath}`、`{newPath}`、`{dir}` 所在目录、`{name}` 不含扩展名、`{date}` 按设置时区、`{action}`。未知占位符保留原文并在设置页给出预览。
 
+### Markdown 预览
+
+- `editor.layout` 是全局设置，`split` 保留右侧或底部预览，`tabs` 在纸头增加预览切换。旧版占位值与缺失值回退到 `split`。全屏与预览选中状态只属于当前编辑会话。备份记录仍使用原来的表单或源文件模式。
+- `renderMarkdown` 通过 Marked 分词识别代码、公式和 Shoka 语法，交给 DOMPurify 净化。原始 HTML 不能直接提供可写控件。仅本次解析生成的占位元素能绑定任务或图表。
+- 任务位置由原文的 GFM 语法树提供。按任务行及出现次数核对后，源文件模式加上正文起始偏移。在 CodeMirror 中只替换一个字符，保留独立撤销记录。定位不一致时禁用勾选。
+- Mermaid 按需加载，在浏览器中串行绘制，使用严格模式，禁用 HTML 标签和外部资源。净化 SVG 后作为独立图片显示。结果只在当前预览会话中复用，旧文稿的异步结果不会覆盖当前内容。
+
 ## 设置项
 
 - **仓库（按仓库）**：添加 / 切换 / 更新 PAT / 移除；添加时可选「作为 daybook 内容仓库」；每个仓库自己的 PAT 与内容配置（含 daybook 标记）、Frontmatter 字段、提交模板。所有仓库共用保险库解锁方式。
@@ -78,7 +85,7 @@ astro-blog-studio/
 ## PWA 与离线
 
 - **可安装**：构建生成 `dist/manifest.webmanifest` 与 `dist/sw.js`；图标在 `public/`（`pnpm pwa:icons` 用零依赖脚本重画 `icon-192`、`icon-512`、`icon-maskable-512`、`apple-touch-icon`，生成结果要一起提交）。浏览器标签与 `apple-touch-icon` 统一使用 `/apple-touch-icon.png`。`pnpm dev` **不注册** Service Worker，PWA 只在 `pnpm build` + `pnpm preview` 或线上环境生效。
-- **预缓存**：Service Worker 在 `window.load` 之后才注册，避免和首屏资源抢带宽；预缓存入口 HTML、JS/CSS、`woff2` 字体与图标（当前 50 条、约 2.3 MiB，构建日志会打印确切值），`.woff`/`.ttf` 只在旧浏览器需要时按需缓存。首访是后台安装，二次打开、弱网与断网打开都直接读缓存。
+- **预缓存**：Service Worker 在 `window.load` 之后才注册，避免和首屏资源抢带宽；预缓存入口 HTML、JS/CSS、`woff2` 字体与图标（含按需加载的图表模块和公式字体，大小以构建日志为准），`.woff`/`.ttf` 只在旧浏览器需要时按需缓存。首访是后台安装，二次打开、弱网与断网打开都直接读缓存。
 - **不缓存什么**：`api.github.com` 显式 `NetworkOnly`，私有内容与令牌语义都不会写进 CacheStorage。GitHub 的 REST 响应带 `Cache-Control: private, max-age=60`（未认证为 `public`），所以所有 GitHub 请求（Octokit REST 与 GraphQL）在 fetch 层强制 `cache: 'no-store'`，Service Worker 的 `NetworkOnly` 也设置 `fetchOptions.cache = 'no-store'`，避免浏览器 HTTP 缓存把旧 tree/blob 当成最新。断网后，索引和正文来自已解锁的本机文章缓存。仅当 GitHub 可用时才能读取最新文件树、打开未缓存的文件和提交修改。
 - **更新提醒**：`sw.js` 内联了预缓存清单，任何构建产物变化都会让浏览器发现新版本；新 SW 进入 waiting 后弹出「网站有新版本」，点「立即刷新」才 reload，点「稍后」收起弹窗、顶栏保留带圆点的刷新按钮。检测时机是每 60s（仅页面可见且在线）+ 回到前台 / 窗口聚焦 / 网络恢复；弱网与离线时静默失败，不刷提示。
 - **不会自动刷新**：只有用户点击才会整页刷新；编辑器有未保存修改时，现有的 `beforeunload` 还会再拦一次。

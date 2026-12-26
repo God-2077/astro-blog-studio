@@ -108,7 +108,11 @@ const settings: SettingsMessages = {
     fontSize: '內文字級',
     showLineNumbers: '顯示行號',
     updateUpdatedAt: '儲存時更新 updated',
-    previewHint: '預覽支援 GFM、程式碼、數學、劇透、ruby 與 ::: 容器；原始 HTML 會被淨化，連結卡片會降級為一般連結。',
+    previewLayout: '預覽位置',
+    previewSplit: '側邊或底部',
+    previewTabs: '分段切換',
+    previewHint:
+      '預覽支援 GFM 任務清單、程式碼、Mermaid、KaTeX、劇透、注音與 ::: 容器。勾選任務會修改內文，蓋章後才會提交。原始 HTML 會經過過濾。',
     backupUnsaved: '自動儲存未儲存的修改',
     backupHint:
       '真實儲存庫的草稿會用保險庫金鑰加密後寫入本機 IndexedDB，只能在解鎖後還原；示範模式不加密。進入編輯器時會檢查並提示還原。',

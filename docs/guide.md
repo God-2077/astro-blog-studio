@@ -48,6 +48,33 @@
 - **响应式**：桌面双栏、移动端抽屉索引；`prefers-reduced-motion` 降级。
 - **PWA**：构建产物带 `manifest.webmanifest` 与 Service Worker，应用壳（HTML/JS/CSS/字体/图标）预缓存，第二次打开与弱网/断网打开都不等网络；检测到新部署时弹窗提示刷新（不自动刷新）；浏览器标签与 `apple-touch-icon` 统一使用 `/apple-touch-icon.png`。[PWA 与离线](architecture.md#pwa-与离线)
 
+### 预览与任务列表
+
+在「设置 → 编辑与预览」选择预览位置并保存。默认「侧边或底部」适合边写边看。「分段切换」让正文占满编辑区，点「预览」查看尚未保存的正文。这个设置适用于所有仓库。
+
+预览区右上角的放大按钮会隐藏应用顶栏、索引和编辑区。按 Esc 或点「退出全屏」返回。按 Ctrl+S（macOS 用 ⌘S）会退出全屏并保存。启用提交确认时，按 Enter 确认，按 Esc 取消。若要修改提交消息，先将焦点移到消息框。
+
+~~~~markdown
+- [x] Write the press release
+- [ ] Update the website
+- [ ] Contact the media
+
+行内公式 $E=mc^2$ 或 \(E=mc^2\)
+
+$$\frac{x^2}{y}$$
+
+\[\frac{x^2}{y}\]
+
+```mermaid
+flowchart LR
+  A[起草] --> B[预览] --> C[盖章]
+```
+~~~~
+
+勾选第二项会把它改为 `- [x] Update the website`。按 Ctrl+Z（macOS 用 ⌘Z）可撤销。修改遵循现有的草稿与自动保存设置，只有盖章才会提交。写在普通代码块里的清单和公式仍显示为代码。
+
+图表、公式和字体随应用提供，安装完成后可离线预览。Mermaid 图表按静态图片显示。遇到语法错误、超过 50,000 个字符，或含外部资源、点击指令、配置指令的图表，预览会保留源码并提示。
+
 ## 安全模型
 
 - **令牌只存在浏览器**：保险库用随机数据密钥加密每个仓库的 PAT，除明文免密外，数据密钥由设备指纹、密码或二者共同派生的 KEK 包装；每个 PAT 用 AES-GCM-256 单独封装，AAD 绑定仓库 slug，换仓库无法复用密文；KEK 由 PBKDF2-SHA256（600k 次）派生；localStorage 里看不到明文 PAT。旧版单令牌保险库在新版本首次解锁时会自动迁移到当前活动仓库。

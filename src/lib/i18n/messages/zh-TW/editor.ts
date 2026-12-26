@@ -128,6 +128,13 @@ const editor: EditorMessages = {
     hint: '純文字檔案：不解析 frontmatter、不顯示預覽；儲存時只還原原有的換行與 BOM。',
   },
   preview: {
+    ok: 'OK',
+    tab: '預覽',
+    expand: '全螢幕預覽',
+    collapse: '退出全螢幕',
+    task: '任務 {index}',
+    diagram: 'Mermaid 圖表',
+    diagramError: '無法顯示圖表，請檢查 Mermaid 語法或移除外部資源。',
     live: '預覽 · 即時',
     warnings: { one: '{count} 個淨化提示', other: '{count} 個淨化提示' },
   },

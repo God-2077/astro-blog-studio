@@ -12,6 +12,8 @@ title: 'E2E 测试'
 date: '2026-01-01 00:00:00'
 ---
 E2E fixture, please clean up.
+
+- [ ] Review changes
 `;
 
 function apiHeaders(): Record<string, string> {
@@ -128,11 +130,15 @@ test.describe('live studio', () => {
 
     const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
     await title.fill('E2E 加密草稿标题');
+    const task = page.getByRole('checkbox', { name: 'Review changes' });
+    await task.check();
+    await expect(page.locator('.cm-content')).toContainText('[x] Review changes');
     await expect(page.getByText('本机草稿已保存', { exact: false })).toBeVisible({ timeout: 15_000 });
 
     const beforeLock = await readRawBackups(page);
     expect(beforeLock.length).toBeGreaterThan(0);
     expect(JSON.stringify(beforeLock)).not.toContain('E2E 加密草稿标题');
+    expect(JSON.stringify(beforeLock)).not.toContain('Review changes');
     for (const row of beforeLock) {
       expect(row.v).toBe(2);
       expect(row.alg).toBe('AES-GCM');
@@ -145,6 +151,10 @@ test.describe('live studio', () => {
 
     await page.locator('input[type="password"]').fill(password);
     await page.getByRole('button', { name: /揭开封印/ }).click();
+    // 解锁后回到锁定前的编辑器。先选「稍后」，通过工作台再次打开，检查备份还在。
+    await expect(page).toHaveURL(/#\/edit\?path=/);
+    await page.getByRole('alertdialog').getByRole('button', { name: '稍后' }).click();
+    await page.locator('.abs-brand').click();
     await expect(page.getByText('今天写点什么？')).toBeVisible({ timeout: 30_000 });
 
     await page.goto(`/#/edit?path=${encodeURIComponent(filePath)}`);
@@ -152,5 +162,7 @@ test.describe('live studio', () => {
     await expect(dialog.getByText('发现未保存的草稿')).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: '恢复草稿' }).click();
     await expect(title).toHaveValue('E2E 加密草稿标题');
+    await expect(task).toBeChecked();
+    await expect(page.locator('.cm-content')).toContainText('[x] Review changes');
   });
 });

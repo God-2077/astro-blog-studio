@@ -1,27 +1,9 @@
 import DOMPurify from 'dompurify';
 import { Marked } from 'marked';
-import markedKatex from 'marked-katex-extension';
 import { t } from '@/lib/i18n';
-import { escapeHtml } from './escape';
 import { renderFencedCode } from './highlight';
-
-const marked = new Marked({
-  gfm: true,
-  breaks: false,
-});
-marked.use(
-  markedKatex({
-    throwOnError: false,
-    nonStandard: true,
-  }),
-);
-marked.use({
-  renderer: {
-    code({ text, lang, escaped }) {
-      return renderFencedCode(text, lang, escaped);
-    },
-  },
-});
+import { previewSyntax } from './syntax';
+import { locateTasks, type PreviewTask } from './tasks';
 
 let hooksInstalled = false;
 
@@ -41,47 +23,12 @@ function installHooks(): void {
   });
 }
 
-function transformSegment(segment: string): string {
-  return segment
-    .replace(/\{([^{}^.][^{}^]*)\^([^{}]+)\}/g, (_whole, base: string, annotation: string) =>
-      annotation === '*'
-        ? `<span class="md-emphasis">${escapeHtml(base)}</span>`
-        : `<ruby>${escapeHtml(base)}<rt>${escapeHtml(annotation.replace(/^=/, ''))}</rt></ruby>`,
-    )
-    .replace(/!!([^!\s](?:[^!]*[^!\s])?)!!/g, (_whole, text: string) => `<span class="md-spoiler">${escapeHtml(text)}</span>`)
-    .replace(/\+\+([^+\s](?:[^+]*[^+\s])?)\+\+/g, (_whole, text: string) => `<ins>${escapeHtml(text)}</ins>`)
-    .replace(/==([^=\s](?:[^=]*[^=\s])?)==/g, (_whole, text: string) => `<mark>${escapeHtml(text)}</mark>`);
-}
-
-function transformInline(line: string): string {
-  return line
-    .split(/(`[^`]*`)/g)
-    .map((part) => (part.startsWith('`') && part.endsWith('`') ? part : transformSegment(part)))
-    .join('');
-}
-
-/** Shoka-ish inline syntax + ::: containers, without touching fenced code. */
-export function preprocessShoka(text: string): string {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  let inFence = false;
-  return lines
-    .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) {
-        inFence = !inFence;
-        return line;
-      }
-      if (inFence) return line;
-      const containerOpen = /^:::([a-z][\w-]*)\s*$/.exec(line);
-      if (containerOpen?.[1]) return `<div class="md-container md-container-${containerOpen[1]}">`;
-      if (/^:::\s*$/.test(line)) return '</div>';
-      return transformInline(line);
-    })
-    .join('\n');
-}
-
 export interface RenderResult {
   html: string;
   warnings: string[];
+  tasks: PreviewTask[];
+  diagrams: string[];
+  marker: string;
 }
 
 export function renderMarkdown(markdown: string): RenderResult {
@@ -91,11 +38,39 @@ export function renderMarkdown(markdown: string): RenderResult {
   if (/<style\b/i.test(markdown)) warnings.push(t('errors.markdown.styleRemoved'));
   if (/\son[a-z]+\s*=/i.test(markdown)) warnings.push(t('errors.markdown.inlineEventRemoved'));
 
-  const transformed = preprocessShoka(markdown);
-  const raw = marked.parse(transformed, { async: false }) as string;
+  // 标识只属于本次解析。文章里的 HTML 不能伪装成操作控件或图表。
+  const marker = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const tasks: PreviewTask[] = [];
+  const diagrams: string[] = [];
+  let taskLine = '';
+  const marked = new Marked({ gfm: true }, previewSyntax, {
+    renderer: {
+      listitem(item) {
+        if (item.task)
+          taskLine =
+            item.raw
+              .split('\n', 1)[0]
+              ?.replace(/^\s*(?:[-+*]|\d+[.)])\s+/, '')
+              .trimEnd() ?? '';
+        return false;
+      },
+      checkbox({ checked }) {
+        const index = tasks.push({ line: taskLine, checked }) - 1;
+        return `<span data-task-${marker}="${index}">${checked ? '☑' : '☐'}</span>`;
+      },
+      code({ text, lang, escaped }) {
+        const fallback = renderFencedCode(text, lang, escaped);
+        if (!/^mermaid(?:\s|$)/i.test(lang?.trim() ?? '')) return fallback;
+        const index = diagrams.push(text) - 1;
+        return `<div data-diagram-${marker}="${index}">${fallback}</div>`;
+      },
+    },
+  });
+  const raw = marked.parse(markdown, { async: false });
+  locateTasks(markdown, tasks);
   const html = DOMPurify.sanitize(raw, {
     ADD_ATTR: ['target', 'rel', 'loading', 'decoding', 'referrerpolicy'],
     FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'style', 'link', 'meta', 'base'],
   });
-  return { html, warnings };
+  return { html, warnings, tasks, diagrams, marker };
 }

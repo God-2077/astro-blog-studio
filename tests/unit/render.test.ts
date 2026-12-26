@@ -67,9 +67,63 @@ describe('markdown preview', () => {
   });
 
   it('falls back to plain text for unknown languages', () => {
-    const { html } = renderMarkdown('```mermaid\ngraph TD\n```');
-    expect(html).toContain('class="language-mermaid"');
+    const { html } = renderMarkdown('```unregistered\ngraph TD\n```');
+    expect(html).toContain('class="language-unregistered"');
     expect(html).toContain('graph TD');
     expect(html).not.toContain('tok-');
+  });
+
+  it('renders both pairs of KaTeX delimiters without changing Shoka annotations', () => {
+    const { html } = renderMarkdown(
+      ['中文 $x^2$和 \\(x^2\\) 以及 {漢字^かんじ}', '$$', '\\frac{x^2}{y}', '$$', '\\[\\frac{x^2}{y}\\]'].join('\n'),
+    );
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    expect(root.querySelectorAll('.katex')).toHaveLength(4);
+    expect(root.querySelectorAll('.katex-display mfrac')).toHaveLength(2);
+    expect(root.querySelectorAll('ruby')).toHaveLength(1);
+    expect(root.textContent).not.toContain('<ruby>');
+  });
+
+  it('leaves prices and math examples alone, and recovers after incomplete formulas', () => {
+    const source = ['cost $5 or $10', '`$x$`', '~~~ts', '\\[x\\]', '~~~', '$$', 'unfinished', '- [x] visible'].join('\n');
+    const { html, tasks } = renderMarkdown(source);
+    expect(html).not.toContain('class="katex"');
+    expect(html).toContain('cost $5 or $10');
+    expect(html).toContain('<code>$x$</code>');
+    expect(tasks[0]?.offset).toBe(source.indexOf('[x]') + 1);
+  });
+
+  it('keeps the original positions of repeated, quoted and nested task items', () => {
+    const source = ['- [ ] 同名', '  - [x] 同名', '> - [X] 同名', '', '~~~css', '- [ ] 同名', '~~~', '1. [ ] 同名'].join('\n');
+    const { html, tasks } = renderMarkdown(source);
+    expect(tasks.map((task) => task.checked)).toEqual([false, true, true, false]);
+    expect(tasks.map((task) => task.offset)).toEqual([
+      source.indexOf('[ ]') + 1,
+      source.indexOf('[x]') + 1,
+      source.indexOf('[X]') + 1,
+      source.lastIndexOf('[ ]') + 1,
+    ]);
+    expect(html).toContain('☑');
+    expect(html).toContain('☐');
+  });
+
+  it('only enables parsed placeholders and keeps Mermaid source for fallback', () => {
+    const { html, tasks, diagrams, marker } = renderMarkdown(
+      [
+        '<input type="checkbox" checked><span data-task-fake="1">x</span>',
+        '<pre><code class="language-mermaid">fake</code></pre>',
+        '',
+        '~~~mermaid',
+        'graph LR',
+        'A --> B',
+        '~~~',
+      ].join('\n'),
+    );
+    expect(html).not.toContain('<input');
+    expect(tasks).toEqual([]);
+    expect(diagrams).toEqual(['graph LR\nA --> B']);
+    expect(html).toContain(`data-diagram-${marker}`);
+    expect(html).toContain('A --&gt; B');
   });
 });

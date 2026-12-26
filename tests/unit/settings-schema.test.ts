@@ -85,3 +85,10 @@ describe('security settings migration', () => {
     expect('deviceBindingForPassword' in parsed.data.security).toBe(false);
   });
 });
+
+it('defaults legacy editor layouts to split and remembers preview tabs', () => {
+  for (const layout of [undefined, 'editor', 'preview', 'split', 'tabs']) {
+    const parsed = settingsSchema.parse({ ...defaultSettings, editor: { ...defaultSettings.editor, layout } });
+    expect(parsed.editor.layout).toBe(layout === 'tabs' ? 'tabs' : 'split');
+  }
+});

@@ -84,7 +84,7 @@ export const settingsSchema = z.object({
     defaultDir: z.string(),
     filenameTemplate: z.string(),
     updateUpdatedAt: z.boolean(),
-    layout: z.enum(['split', 'editor', 'preview']),
+    layout: z.enum(['split', 'tabs']).catch('split'),
     showLineNumbers: z.boolean(),
     fontSize: z.number().min(12).max(20),
     externalImages: z.boolean(),

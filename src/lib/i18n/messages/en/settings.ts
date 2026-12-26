@@ -112,8 +112,11 @@ const settings: SettingsMessages = {
     fontSize: 'Body font size',
     showLineNumbers: 'Show line numbers',
     updateUpdatedAt: 'Update updated on save',
+    previewLayout: 'Preview position',
+    previewSplit: 'Side or bottom',
+    previewTabs: 'Tabs',
     previewHint:
-      'Preview supports GFM, code, math, spoilers, ruby, and ::: containers; raw HTML is sanitized and link cards fall back to plain links.',
+      'Preview supports GFM tasks, code, Mermaid, KaTeX, spoilers, ruby and ::: containers. Checking a task edits the text. Stamp to commit. Raw HTML is sanitized.',
     backupUnsaved: 'Auto-save unsaved changes',
     backupHint:
       'Drafts for live repositories are encrypted with the vault key and written to local IndexedDB; they can only be restored after unlocking. Demo mode is not encrypted. Entering the editor checks for drafts and prompts to restore.',

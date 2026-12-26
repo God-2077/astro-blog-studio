@@ -136,6 +136,13 @@ const editor: EditorMessages = {
     hint: 'Plain-text file: frontmatter is not parsed and no preview is shown; saving only restores the original line endings and BOM.',
   },
   preview: {
+    ok: 'OK',
+    tab: 'Preview',
+    expand: 'Full-screen preview',
+    collapse: 'Exit full screen',
+    task: 'Task {index}',
+    diagram: 'Mermaid diagram',
+    diagramError: 'Cannot display the diagram. Check the Mermaid syntax or remove external resources.',
     live: 'Preview · live',
     warnings: { one: '{count} sanitizer notices', other: '{count} sanitizer notices' },
   },

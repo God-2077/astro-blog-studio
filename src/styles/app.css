@@ -1002,6 +1002,40 @@
   color: var(--abs-sakura);
 }
 
+.abs-preview .abs-task-item {
+  list-style: none;
+}
+
+.abs-task-check {
+  width: 1.05em;
+  height: 1.05em;
+  margin-inline: -1.4em 0.35em;
+  vertical-align: -0.13em;
+  accent-color: var(--abs-sakura);
+  cursor: pointer;
+}
+
+.abs-task-check:disabled {
+  cursor: default;
+}
+
+.abs-preview .abs-diagram {
+  display: block;
+  margin: 1.2em auto;
+  height: auto;
+}
+
+.abs-preview-full .abs-preview {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: clamp(0px, 3vw, 3rem) 0;
+  font-size: 16px;
+}
+
+.abs-preview-scroll {
+  overscroll-behavior: contain;
+}
+
 .abs-preview a {
   color: var(--abs-sakura);
   text-decoration: underline;

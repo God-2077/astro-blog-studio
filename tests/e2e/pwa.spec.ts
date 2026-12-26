@@ -100,6 +100,28 @@ test.describe('pwa', () => {
     expect(cachedOrigins).not.toContain('https://api.github.com');
   });
 
+  test('renders Mermaid and KaTeX from the precache before opening a diagram online', async ({ page, context }) => {
+    await page.goto('/?demo=1');
+    await waitForActiveRegistration(page);
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await context.setOffline(true);
+    try {
+      await page.goto('/?demo=1#/edit?path=src/content/blog/note/便笺-Markdown-备忘单.md');
+      await page.locator('.cm-content').click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.insertText('公式 $x^2$\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~');
+      await expect(page.locator('.katex')).toBeVisible();
+      const diagram = page.getByRole('img', { name: 'Mermaid 图表' });
+      await expect(diagram).toBeVisible();
+      await expect.poll(() => diagram.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.fonts.check('16px KaTeX_Main'))).toBe(true);
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+
   test('prompts when a new version is waiting and reloads only on demand', async ({ page }) => {
     test.slow();
 

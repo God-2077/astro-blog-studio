@@ -123,6 +123,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
   const [moveTemplate, setMoveTemplate] = useState(settings.commit.move);
   const [confirmBeforeCommit, setConfirmBeforeCommit] = useState(settings.commit.confirmBeforeCommit);
   const [updateUpdatedAt, setUpdateUpdatedAt] = useState(settings.editor.updateUpdatedAt);
+  const [layout, setLayout] = useState(settings.editor.layout);
   const [fontSize, setFontSize] = useState(String(settings.editor.fontSize));
   const [showLineNumbers, setShowLineNumbers] = useState(settings.editor.showLineNumbers);
   const [backupUnsaved, setBackupUnsaved] = useState(settings.editor.backupUnsaved);
@@ -176,6 +177,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
     commit: settings.commit,
     editor: {
       updateUpdatedAt: settings.editor.updateUpdatedAt,
+      layout: settings.editor.layout,
       fontSize: settings.editor.fontSize,
       showLineNumbers: settings.editor.showLineNumbers,
       backupUnsaved: settings.editor.backupUnsaved,
@@ -192,6 +194,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
     commit: { create: createTemplate, update: updateTemplate, delete: deleteTemplate, move: moveTemplate, confirmBeforeCommit },
     editor: {
       updateUpdatedAt,
+      layout,
       fontSize: Math.min(20, Math.max(12, Number(fontSize) || 15)),
       showLineNumbers,
       backupUnsaved,
@@ -252,6 +255,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
         editor: {
           ...settings.editor,
           updateUpdatedAt,
+          layout,
           fontSize: Math.min(20, Math.max(12, Number(fontSize) || 15)),
           showLineNumbers,
           backupUnsaved,
@@ -909,6 +913,18 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
                 />
                 {t('settings.editor.updateUpdatedAt')}
               </label>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="abs-label">{t('settings.editor.previewLayout')}</span>
+              <fieldset className="abs-seg" aria-label={t('settings.editor.previewLayout')}>
+                <legend className="sr-only">{t('settings.editor.previewLayout')}</legend>
+                <button type="button" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>
+                  {t('settings.editor.previewSplit')}
+                </button>
+                <button type="button" aria-pressed={layout === 'tabs'} onClick={() => setLayout('tabs')}>
+                  {t('settings.editor.previewTabs')}
+                </button>
+              </fieldset>
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-muted">{t('settings.editor.previewHint')}</p>
             <div className="mt-3 border-t border-dashed border-line pt-3">

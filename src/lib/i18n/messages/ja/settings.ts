@@ -112,8 +112,11 @@ const settings: SettingsMessages = {
     fontSize: '本文の文字サイズ',
     showLineNumbers: '行番号を表示',
     updateUpdatedAt: '保存時に updated を更新',
+    previewLayout: 'プレビューの位置',
+    previewSplit: '横または下',
+    previewTabs: 'タブ切り替え',
     previewHint:
-      'プレビューは GFM、コード、数式、ネタバレ、ルビ、::: コンテナに対応します。生の HTML はサニタイズされ、リンクカードは通常のリンクに降格されます。',
+      'GFM タスクリスト、コード、Mermaid、KaTeX、ネタバレ、ルビ、::: コンテナに対応。チェックすると本文が変わり、押印するとコミットされます。生の HTML はサニタイズされます。',
     backupUnsaved: '未保存の変更を自動保存',
     backupHint:
       '実際のリポジトリの下書きは保管庫の鍵で暗号化してこのデバイスの IndexedDB に書き込み、ロック解除後しか復元できません。デモモードでは暗号化しません。エディターに入るときに確認して、復元を促します。',

@@ -102,7 +102,8 @@ export default defineConfig({
           if (id.includes('lucide-react')) return 'icons';
           if (id.includes('@tanstack') || id.includes('zustand')) return 'state';
           if (id.includes('react') || id.includes('scheduler')) return 'react';
-          return 'vendor';
+          // 保留 Mermaid 的按图表类型动态分包，避免把图表引擎拉进首屏和超大预缓存文件。
+          return undefined;
         },
       },
     },

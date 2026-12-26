@@ -138,6 +138,13 @@ const editor: EditorMessages = {
     hint: 'プレーンテキストファイル：frontmatter を解析せず、プレビューも表示しません。保存時は元の改行と BOM だけを復元します。',
   },
   preview: {
+    ok: 'OK',
+    tab: 'プレビュー',
+    expand: '全画面プレビュー',
+    collapse: '全画面を終了',
+    task: 'タスク {index}',
+    diagram: 'Mermaid 図',
+    diagramError: '図を表示できません。Mermaid の構文を確認するか、外部リソースを削除してください。',
     live: 'プレビュー · リアルタイム',
     warnings: { one: '{count} 件のサニタイズ通知', other: '{count} 件のサニタイズ通知' },
   },

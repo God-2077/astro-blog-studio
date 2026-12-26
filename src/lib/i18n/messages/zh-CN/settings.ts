@@ -108,7 +108,11 @@ const settings = {
     fontSize: '正文字号',
     showLineNumbers: '显示行号',
     updateUpdatedAt: '保存时更新 updated',
-    previewHint: '预览支持 GFM、代码、数学、剧透、ruby 与 ::: 容器；原始 HTML 会被净化，链接卡片降级为普通链接。',
+    previewLayout: '预览位置',
+    previewSplit: '侧边或底部',
+    previewTabs: '分段切换',
+    previewHint:
+      '预览支持 GFM 任务列表、代码、Mermaid、KaTeX、剧透、注音与 ::: 容器。勾选任务会修改正文，盖章后才会提交。原始 HTML 会被净化。',
     backupUnsaved: '自动保存未保存的修改',
     backupHint:
       '真实仓库的草稿用保险库密钥加密后写在本机 IndexedDB，只能在解锁后恢复；演示模式不加密。进入编辑器时会检查并提示恢复。',

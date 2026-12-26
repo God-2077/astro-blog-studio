@@ -2,14 +2,15 @@ import * as AlarmDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Popover from '@radix-ui/react-popover';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import CodeMirror from '@uiw/react-codemirror';
+import CodeMirror, { ExternalChange, type ReactCodeMirrorRef, Transaction } from '@uiw/react-codemirror';
 import { ArrowLeft, ArrowUpRight, Check, FileWarning, MoveRight, Save, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BackupDialog } from '@/components/backup-dialog';
 import { confirmAction } from '@/components/confirm-toast';
 import { FrontmatterForm } from '@/components/frontmatter-form';
+import { MarkdownPreview } from '@/components/markdown-preview';
 import { useResolvedTheme } from '@/components/theme-provider';
 import { Badge, ErrorNote, Field, Spinner } from '@/components/ui';
 import { useFile, useOnline } from '@/hooks/use-data';
@@ -50,7 +51,6 @@ import {
   updateFrontmatterRaw,
 } from '@/lib/markdown/document';
 import { createEditorTheme, markdownEditorExtensions, plainTextEditorExtensions } from '@/lib/markdown/editor-theme';
-import { renderMarkdown } from '@/lib/markdown/render';
 import { renderCommitMessage, resolveCommitTitle } from '@/lib/paths/commit-message';
 import { isMarkdownDocument, joinPath, normalizeRepoPath } from '@/lib/paths/paths';
 import { repoProfileKey, repoTokenKey } from '@/lib/repos/identity';
@@ -179,6 +179,11 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const moveTargetInputRef = useRef<HTMLInputElement>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<EditorMode>(plainText ? 'source' : 'form');
+  const editor = useRef<ReactCodeMirrorRef>(null);
+  const [previewTab, setPreviewTab] = useState(false);
+  const [fullPreview, setFullPreview] = useState(false);
+  const tabbed = !plainText && settings.editor.layout === 'tabs';
+  const previewActive = tabbed && previewTab;
   const [sourceText, setSourceText] = useState('');
   const [originalText, setOriginalText] = useState('');
   const [pristine, setPristine] = useState(false);
@@ -625,6 +630,18 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     setPristine(true);
     setOriginalText(text);
     setSourceText(toEditingText(text));
+    // 表单保存会规范化结尾换行。立即同步差异，避免 CodeMirror 的延迟回填覆盖紧接着的勾选。
+    const view = editor.current?.view;
+    if (!sourceActive && view && view.state.doc.toString() === body) {
+      const savedBody = parseDocument(text).body.replace(/\r\n?/g, '\n');
+      const prefix = body.replace(/\n+$/, '').length;
+      if (savedBody !== body && savedBody.replace(/\n+$/, '') === body.slice(0, prefix)) {
+        view.dispatch({
+          changes: { from: prefix, to: body.length, insert: savedBody.slice(prefix) },
+          annotations: [ExternalChange.of(true), Transaction.addToHistory.of(false)],
+        });
+      }
+    }
     setSaveOpen(false);
     setConflictOpen(false);
     setFieldErrors({});
@@ -813,6 +830,15 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const park = useParkPendingDraft();
   const [creating, setCreating] = useState(false);
   const stamp = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const saveAfterExit = useRef(false);
+  const focusConfirm = useRef(false);
+
+  const saveByKeyboard = useCallback(() => {
+    if (!stamp.current || stamp.current.disabled) return;
+    focusConfirm.current = useSettings.getState().commit.confirmBeforeCommit;
+    stamp.current.click();
+  }, []);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
@@ -824,14 +850,19 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         creating ||
         moving ||
         draftSaving ||
-        document.querySelector('[role="dialog"],[role="alertdialog"],[data-abs-confirm]')
+        document.querySelector('[role="dialog"]:not([data-abs-preview-full]),[role="alertdialog"],[data-abs-confirm]')
       )
         return;
-      stamp.current?.click();
+      if (fullPreview) {
+        saveAfterExit.current = true;
+        setFullPreview(false);
+      } else {
+        saveByKeyboard();
+      }
     }
     window.addEventListener('keydown', shortcut, true);
     return () => window.removeEventListener('keydown', shortcut, true);
-  }, [saveOpen, creating, moving, draftSaving]);
+  }, [saveOpen, creating, moving, draftSaving, fullPreview, saveByKeyboard]);
 
   useEffect(() => {
     if (!path || draftRequested || isNew) return;
@@ -984,7 +1015,24 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     );
   }
 
-  const rendered = plainText ? null : renderMarkdown(effectiveBody);
+  const preview =
+    plainText || (tabbed && !previewActive) ? null : (
+      <MarkdownPreview
+        embedded={tabbed}
+        editor={editor}
+        buffer={sourceActive ? sourceText : body}
+        body={effectiveBody}
+        saving={saving}
+        full={fullPreview}
+        setFull={setFullPreview}
+        afterClose={(event) => {
+          if (!saveAfterExit.current) return;
+          saveAfterExit.current = false;
+          event.preventDefault();
+          saveByKeyboard();
+        }}
+      />
+    );
   const words = effectiveBody.replace(/\s+/g, '').length;
   const fileName = path.slice(path.lastIndexOf('/') + 1);
   const githubUrl = isNew
@@ -1001,7 +1049,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       : t('editor.frontmatter.updatedManualHint');
 
   return (
-    <div className={plainText ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}>
+    <div className={plainText || tabbed ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}>
       <div className="min-w-0 space-y-3">
         <header className="abs-paper min-w-0 p-3">
           {localTime ? <p className="mb-2 font-mono text-[11px] text-muted">{compare(localTime)}</p> : null}
@@ -1101,7 +1149,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           </div>
         ) : null}
 
-        {sourceActive || fields.length === 0 ? null : (
+        {sourceActive || previewActive || fields.length === 0 ? null : (
           <section className="abs-paper relative p-3.5">
             <span className="abs-tape" aria-hidden />
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1176,20 +1224,31 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   <legend className="sr-only">{t('editor.editorMode.label')}</legend>
                   <button
                     type="button"
-                    aria-pressed={!sourceActive}
+                    aria-pressed={!previewActive && !sourceActive}
                     title={t('editor.editorMode.formTitle')}
-                    onClick={switchToForm}
+                    onClick={() => {
+                      setPreviewTab(false);
+                      switchToForm();
+                    }}
                   >
                     {t('editor.editorMode.form')}
                   </button>
                   <button
                     type="button"
-                    aria-pressed={sourceActive}
+                    aria-pressed={!previewActive && sourceActive}
                     title={t('editor.editorMode.sourceTitle')}
-                    onClick={switchToSource}
+                    onClick={() => {
+                      setPreviewTab(false);
+                      switchToSource();
+                    }}
                   >
                     {t('editor.editorMode.source')}
                   </button>
+                  {tabbed ? (
+                    <button type="button" aria-pressed={previewActive} onClick={() => setPreviewTab(true)}>
+                      {t('editor.preview.tab')}
+                    </button>
+                  ) : null}
                 </fieldset>
               )}
             </div>
@@ -1205,8 +1264,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               {t('editor.frontmatter.sourceYamlError', { error: sourceParsed.frontmatterError })}
             </p>
           ) : null}
-          <div className="min-w-0 px-2">
+          {tabbed ? preview : null}
+          <div className="min-w-0 px-2" hidden={previewActive}>
             <CodeMirror
+              ref={editor}
               key={plainText ? 'plain' : editorMode}
               value={sourceActive ? sourceText : body}
               height="520px"
@@ -1320,6 +1381,12 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 </Popover.Trigger>
                 <Popover.Portal>
                   <Popover.Content
+                    onOpenAutoFocus={(event) => {
+                      if (!focusConfirm.current || !confirmButton.current) return;
+                      focusConfirm.current = false;
+                      event.preventDefault();
+                      confirmButton.current.focus();
+                    }}
                     side="top"
                     align="end"
                     sideOffset={10}
@@ -1351,6 +1418,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                     <button
                       type="button"
                       className="abs-btn abs-btn-primary mt-2.5 w-full text-[11px]"
+                      ref={confirmButton}
                       onClick={() => void performSave()}
                       disabled={saving || offline}
                     >
@@ -1369,27 +1437,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         </section>
       </div>
 
-      {plainText || !rendered ? null : (
-        <aside className="min-w-0 xl:sticky xl:top-[76px] xl:self-start">
-          <div className="abs-paper flex max-h-[calc(100vh-96px)] min-h-0 flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">{t('editor.preview.live')}</span>
-              <span className="flex items-center gap-1 font-mono text-[9px] text-success">
-                <span className="size-1.5 rounded-full bg-success" />
-                {rendered.warnings.length ? t('editor.preview.warnings', { count: rendered.warnings.length }) : 'OK'}
-              </span>
-            </div>
-            {rendered.warnings.length ? (
-              <p className="border-b border-line-soft bg-butter/50 px-3 py-1.5 text-[9.5px] leading-relaxed text-warning">
-                {rendered.warnings.join(' · ')}
-              </p>
-            ) : null}
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              <div className="abs-preview" dangerouslySetInnerHTML={{ __html: rendered.html }} />
-            </div>
-          </div>
-        </aside>
-      )}
+      {tabbed ? null : preview}
 
       <Dialog.Root open={conflictOpen} onOpenChange={setConflictOpen}>
         <Dialog.Portal>
