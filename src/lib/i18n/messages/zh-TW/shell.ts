@@ -13,6 +13,8 @@ const shell: ShellMessages = {
     projectSource: '在 GitHub 開啟專案原始碼',
   },
   demo: {
+    toDaybook: '切換至 Daybook',
+    toBlog: '切換至 Astro 部落格',
     badge: '示範模式',
     banner: '示範模式：範例儲存庫只在記憶體裡，不會連線 GitHub；未儲存草稿儲存在本機示範鍵。重新整理後會還原初始範例。',
     settings: '看設定',

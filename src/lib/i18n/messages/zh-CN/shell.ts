@@ -13,6 +13,8 @@ const shell = {
     projectSource: '在 GitHub 打开项目源码',
   },
   demo: {
+    toDaybook: '切换到 Daybook',
+    toBlog: '切换到 Astro 博客',
     badge: '演示模式',
     banner: '演示模式：示例仓库只在内存里，不会连接 GitHub；未保存草稿保存在本机演示键。刷新后恢复初始示例。',
     settings: '看设置',

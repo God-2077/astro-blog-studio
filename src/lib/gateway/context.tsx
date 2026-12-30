@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
-import { demoContentConfig, demoRepo } from '@/lib/demo/fixtures';
+import { daybookDemoConfig, daybookDemoRepo, daybookDemoSeed, demoContentConfig, demoRepo } from '@/lib/demo/fixtures';
 import { FixtureGateway } from '@/lib/github/fixture';
 import type { GitHubGateway, RepoInfo } from '@/lib/github/types';
 import { useRateLimit } from '@/stores/rate-limit';
@@ -56,8 +56,10 @@ export function useGateway(): GatewayValue {
   return value;
 }
 
-export function DemoGatewayProvider({ children }: { children: ReactNode }) {
-  const gateway = useMemo(() => new FixtureGateway(), []);
+export function DemoGatewayProvider({ children, daybook }: { children: ReactNode; daybook: boolean }) {
+  // 两个示例仓库各自保留会话内的修改，刷新才重置。
+  const blog = useMemo(() => new FixtureGateway(), []);
+  const journal = useMemo(() => new FixtureGateway(daybookDemoSeed, daybookDemoRepo), []);
   const setRate = useRateLimit((state) => state.set);
 
   useEffect(() => {
@@ -65,7 +67,13 @@ export function DemoGatewayProvider({ children }: { children: ReactNode }) {
   }, [setRate]);
 
   return (
-    <GatewayProvider mode="demo" gateway={gateway} repo={demoRepo} config={demoContentConfig}>
+    <GatewayProvider
+      mode="demo"
+      key={daybook ? 'daybook' : 'blog'}
+      gateway={daybook ? journal : blog}
+      repo={daybook ? daybookDemoRepo : demoRepo}
+      config={daybook ? daybookDemoConfig : demoContentConfig}
+    >
       {children}
     </GatewayProvider>
   );

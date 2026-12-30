@@ -155,7 +155,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
   const parkPendingDraft = useParkPendingDraft();
 
   const isDemo = mode === 'demo';
-  const isDaybook = settings.content.daybook;
+  const isDaybook = config.daybook;
   const fields = fieldDrafts.map(({ field }) => field);
   const fieldIssues = showFieldIssues && !isDaybook ? validateSubmittedFields(fieldDrafts, settings.frontmatter.fields) : [];
   const repoProfiles = isDemo ? [] : allRepoProfiles(settings);
@@ -238,7 +238,7 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
       settings.patch({
         content: {
           ...settings.content,
-          rootDir: isDaybook ? '' : rootDir.trim() || 'src',
+          rootDir: isDemo ? settings.content.rootDir : isDaybook ? '' : rootDir.trim() || 'src',
           extensions: parseExtensionsInput(extensions),
           excludes: parseExcludesInput(excludes),
           timezone: timezone.trim() || 'Asia/Shanghai',

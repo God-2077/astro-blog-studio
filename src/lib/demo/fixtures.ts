@@ -222,3 +222,60 @@ self.addEventListener('install', (event) => {
 ];
 
 export const demoSeed: Record<string, string> = Object.fromEntries(demoFiles.map((file) => [file.path, file.text]));
+
+export const daybookDemoRepo: RepoInfo = {
+  ...demoRepo,
+  name: 'daybook-demo',
+  htmlUrl: 'https://github.com/God-2077/astro-blog-studio',
+};
+
+export const daybookDemoConfig = {
+  ...demoContentConfig,
+  rootDir: '',
+  daybook: true,
+  excludes: [],
+};
+
+export const daybookDemoSeed: Record<string, string> = {
+  'daily/2026-10-18-01.md': `---
+title: 雨后的早市
+date: '2026-10-18 08:15:00'
+category: 散步
+---
+摊主把蓝色雨布抖了两下，水珠全落在一筐橘子上。
+
+买了四个橘子，回家的路上吃了一个。
+`,
+  'daily/2026-10-18-02.md': `---
+title: 晚上的手帐
+date: '2026-10-18 20:30:00'
+draft: true
+---
+把橘子摊的小票贴进手帐，旁边留了一块空白，明天画上早市的地图。
+`,
+  'post/walks.mdx': `---
+title: 给散步画一张声音地图
+date: '2026-10-17'
+categories: [手帐]
+tags: [城市, 散步]
+cap: true
+---
+## 从街角出发
+
+在地图上标出三种声音，试着只靠耳朵记住这条路。
+
+- 菜市场卷帘门的响声
+- 桥下的流水声
+- 书店门口的风铃声
+`,
+  'pages/guestbook.md': `---
+title: 留言板
+date: '2026-10-16'
+comments: true
+---
+你最喜欢在哪条街上散步？
+`,
+  'config/site.ts': "export const site = { title: '散步手帐' };\n",
+  'config/links.ts': 'export const links = [];\n',
+  'spec/about.mdx': '这里收集散步时遇到的人和事。\n',
+};

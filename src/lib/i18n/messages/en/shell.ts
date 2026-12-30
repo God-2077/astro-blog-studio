@@ -13,6 +13,8 @@ const shell: ShellMessages = {
     projectSource: 'Open project source on GitHub',
   },
   demo: {
+    toDaybook: 'Switch to Daybook',
+    toBlog: 'Switch to Astro Blog',
     badge: 'Demo mode',
     banner:
       'Demo mode: the sample repository lives only in memory and never connects to GitHub; unsaved drafts use the local demo key. Refreshing restores the initial samples.',

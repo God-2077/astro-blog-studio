@@ -38,7 +38,7 @@ const common = {
     cover: '封面图片路径',
     categories: '用 > 表示层级',
     hideFrom: 'home / home_rss / rss / all',
-    daybookCap: '整篇人机验证。请先在 config/site.ts 配置 Cap。',
+    daybookCap: 'Cap 人机验证',
   },
   noDate: '无日期',
   untitled: '无标题',

@@ -38,7 +38,7 @@ const common: CommonMessages = {
     cover: '封面圖片路徑',
     categories: '用 > 表示層級',
     hideFrom: 'home / home_rss / rss / all',
-    daybookCap: '整篇人機驗證。請先在 config/site.ts 設定 Cap。',
+    daybookCap: 'Cap 人機驗證',
   },
   noDate: '無日期',
   untitled: '無標題',

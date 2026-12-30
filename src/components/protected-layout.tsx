@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { MissingRepoToken } from '@/components/missing-repo-token';
 import { DemoGatewayProvider, GatewayProvider, isDemoRequested } from '@/lib/gateway/context';
@@ -15,8 +15,17 @@ export function ProtectedLayout() {
   const vault = useVault();
   const location = useLocation();
   const demo = isDemoRequested();
+  // 入口链接的 demo 参数在哈希路由内，切页会丢失。同步到页面查询串，保留路由和历史状态。
+  useLayoutEffect(() => {
+    if (!demo) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('demo') === '1') return;
+    url.searchParams.set('demo', '1');
+    window.history.replaceState(window.history.state, '', url);
+  }, [demo]);
+
   const repo = settings.repo;
-  const token = repo && vault.status === 'unlocked' ? vaultSession.getTokenForRepo(repoTokenKey(repo)) : null;
+  const token = !demo && repo && vault.status === 'unlocked' ? vaultSession.getTokenForRepo(repoTokenKey(repo)) : null;
 
   const gateway = useMemo(() => {
     if (!repo || vault.status !== 'unlocked' || !token) return null;
@@ -31,7 +40,7 @@ export function ProtectedLayout() {
 
   if (demo) {
     return (
-      <DemoGatewayProvider>
+      <DemoGatewayProvider daybook={new URLSearchParams(window.location.search).get('daybook') === '1'}>
         <Outlet />
       </DemoGatewayProvider>
     );
