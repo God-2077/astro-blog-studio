@@ -51,6 +51,7 @@ const common: CommonMessages = {
     cover: 'カバー画像のパス',
     categories: '階層は > で表現',
     hideFrom: 'home / home_rss / rss / all',
+    daybookCap: '全文の表示に認証を求めます。先に config/site.ts で Cap を設定してください。',
   },
   noDate: '日付なし',
   untitled: '無題',

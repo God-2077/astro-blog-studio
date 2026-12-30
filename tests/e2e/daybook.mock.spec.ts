@@ -144,9 +144,9 @@ test.describe('daybook content repository (mocked GitHub)', () => {
         text: `---\ndate: '${today}'\ntitle: '今天的日记'\n---\n今天已经写了一篇。\n`,
       },
       {
-        path: 'post/hello-content-repo.md',
+        path: 'post/hello-content-repo.mdx',
         sha: 'blob-post',
-        text: "---\ndate: '2026-01-02'\ntitle: '内容仓库文章'\ncategories: []\ntags: []\n---\n文章正文\n",
+        text: "---\ndate: '2026-01-02'\ntitle: '内容仓库文章'\ncategories: []\ntags: []\ncap: true\n---\n文章正文\n",
       },
       {
         path: 'pages/guestbook.md',
@@ -179,7 +179,7 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     // Exactly the daybook directories and auxiliary files enter the index card.
     for (const path of [
       `daily/${today}-01.md`,
-      'post/hello-content-repo.md',
+      'post/hello-content-repo.mdx',
       'pages/guestbook.md',
       'config/site.ts',
       'config/links.ts',
@@ -190,6 +190,15 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     await expect(page.locator('.abs-tree-row[title="README.md"]')).toHaveCount(0);
     await expect(page.locator('.abs-tree-row[title="schema.ts"]')).toHaveCount(0);
     await expect(page.locator('.abs-tree-row[title="public/avatar.svg"]')).toHaveCount(0);
+
+    // 已有 MDX 文章读取整篇验证开关，单独页面不提供该字段。
+    const cap = page.getByRole('checkbox', { name: 'cap', exact: true });
+    await page.locator('.abs-tree-row[title="post/hello-content-repo.mdx"]').first().click();
+    await expect(cap).toBeChecked();
+    await expect(cap).toHaveAccessibleDescription(/config\/site\.ts/);
+    await page.locator('.abs-tree-row[title="pages/guestbook.md"]').first().click();
+    await expect(page.locator('.cm-content')).toContainText('留言板正文');
+    await expect(cap).toHaveCount(0);
 
     // The fixed daybook field editor is hidden in settings; the root directory is the repo root.
     await page.locator('.abs-topbar').getByRole('link', { name: '设置', exact: true }).click();
@@ -266,6 +275,12 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     // A daily draft starts with daily-only fields; post-only arrays are not shown.
     const fieldLabels = page.locator('.abs-field > span');
     await expect(page.getByRole('checkbox', { name: 'hideHomeTitle', exact: true })).toBeVisible();
+    await expect(cap).not.toBeChecked();
+    await cap.check();
+    await page.getByRole('button', { name: '源文件', exact: true }).click();
+    await expect(page.locator('.cm-content')).toContainText('cap: true');
+    await page.getByRole('button', { name: '表单', exact: true }).click();
+    await expect(cap).toBeChecked();
     await expect(fieldLabels.filter({ hasText: /^category$/ })).toBeVisible();
     await expect(fieldLabels.filter({ hasText: /^categories$/ })).toHaveCount(0);
     await expect(fieldLabels.filter({ hasText: /^keywords$/ })).toHaveCount(0);

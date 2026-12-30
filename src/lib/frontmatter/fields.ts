@@ -26,6 +26,8 @@ export interface FrontmatterField {
   defaultValue?: string;
   /** 显示在编辑器字段下方的说明，仅用于应用层表单。 */
   description?: string;
+  /** 内置字段的多语言说明，不写入仓库设置。 */
+  hintKey?: MessageKey;
   /** enum / enum-list 的候选值。 */
   options?: string[];
 }

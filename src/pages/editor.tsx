@@ -239,7 +239,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     const openedDraft = openedDraftRef.current;
     if (openedDraft && openedDraft.isNew === isNew && normalizeRepoPath(openedDraft.path) === normalizeRepoPath(path)) {
       openedDraftRef.current = null;
-      const restored = restoreToEditorState(draftToBackup(openedDraft), source.text, { plainText });
+      const restored = restoreToEditorState(draftToBackup(openedDraft), source.text, { plainText, fields });
       setRawInner(restored.rawInner);
       setHasFrontmatter(restored.hasFrontmatter);
       setBody(restored.body);
@@ -525,7 +525,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     }
 
     const remoteText = file.data?.text ?? originalText;
-    const restored = restoreToEditorState(record, remoteText, { plainText });
+    const restored = restoreToEditorState(record, remoteText, { plainText, fields });
     setBody(restored.body);
     setRawInner(restored.rawInner);
     setHasFrontmatter(restored.hasFrontmatter);

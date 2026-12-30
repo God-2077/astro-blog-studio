@@ -21,6 +21,14 @@
 
 ## 功能
 
+### Daybook 人机验证
+
+1. 确认站点主题支持 [astro-daybook 的 Cap 功能](https://github.com/God-2077/astro-daybook/pull/15)。在内容仓库的 `config/site.ts` 中填写服务地址 `cap.baseUrl` 和公开标识 `cap.siteKey`。启用验证却缺少这两项配置会导致站点构建失败。
+2. 在 `daily/` 或 `post/` 下打开 `.md` 或 `.mdx` 文件，勾选 `pin` 旁的 `cap`，盖章后写入 `cap: true`。新稿默认写入 `cap: false`。旧文件缺少该字段时，保持未勾选就不会补写。独立页面 `pages/` 不接受这个字段。
+3. 如只需验证部分内容，保持 `cap` 关闭，用独占一行的 `:::cap` 和 `:::` 包住相应段落。勾选 `cap` 后整篇验证优先。Studio 预览直接显示正文，读者在发布后的站点完成验证。
+
+Cap 可以减少简单抓取，但不会加密正文。标题和手写的 `description` 仍然公开。`.md` 同时设置 `password` 时，读者在详情页先通过 Cap，再输入密码。
+
 ### 直达编辑器
 
 - 打开 `#/edit?path=abc.md` 编辑当前仓库根目录下的文件。路径中的空格、#、& 等字符请做 URL 编码。

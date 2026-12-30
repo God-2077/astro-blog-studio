@@ -13,7 +13,7 @@ import type {
   TreeResult,
 } from '@/lib/github/types';
 import { t } from '@/lib/i18n';
-import { base64ToBytes, bytesToBase64, decodeUtf8, encodeUtf8 } from '@/lib/utils/encoding';
+import { base64ToBytes, bytesToBase64, encodeUtf8 } from '@/lib/utils/encoding';
 
 interface LiveGatewayOptions {
   token: string;
@@ -30,6 +30,8 @@ const GRAPHQL_URL = 'https://api.github.com/graphql';
 const GRAPHQL_BATCH_SIZE = 20;
 /** Keep the Contents fallback from firing one burst per indexed batch. */
 const REST_FALLBACK_CONCURRENCY = 4;
+// 禁用解码器自动剥离 BOM 的行为，交给文档模型记录并在保存时还原。
+const fileDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /**
  * GitHub answers API requests with `Cache-Control: private, max-age=60`
@@ -190,7 +192,7 @@ export class LiveGateway implements GitHubGateway {
         });
         bytes = base64ToBytes(blob.data.content);
       }
-      const text = decodeUtf8(bytes);
+      const text = fileDecoder.decode(bytes);
       return { path, text, sha: data.sha, size: data.size };
     });
   }

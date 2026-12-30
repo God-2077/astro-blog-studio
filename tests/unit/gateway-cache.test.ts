@@ -59,15 +59,16 @@ describe('LiveGateway HTTP cache policy', () => {
     expect(calls[0]?.init?.method).toBe('GET');
   });
 
-  it('sends Octokit Contents reads with cache no-store', async () => {
+  it('sends Octokit Contents reads with cache no-store and preserves BOM and CRLF', async () => {
     const calls: FetchCall[] = [];
-    const text = '---\ntitle: A\n---\n';
+    const text = '\uFEFF---\r\ntitle: 笔记\r\ncap: true\r\n---\r\n';
+    const size = Buffer.byteLength(text);
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(input), init });
       return mockJson({
         type: 'file',
         encoding: 'base64',
-        size: text.length,
+        size,
         sha: 'file-sha',
         name: 'a.md',
         path: 'src/a.md',
@@ -77,7 +78,7 @@ describe('LiveGateway HTTP cache policy', () => {
 
     const file = await createGateway(fetchImpl).readFile('src/a.md');
 
-    expect(file).toEqual({ path: 'src/a.md', text, sha: 'file-sha', size: text.length });
+    expect(file).toEqual({ path: 'src/a.md', text, sha: 'file-sha', size });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.init?.cache).toBe('no-store');
   });

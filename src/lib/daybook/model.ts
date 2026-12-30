@@ -21,6 +21,14 @@ export const DAYBOOK_AUX_PATHS = ['config/site.ts', 'config/links.ts', 'spec/abo
 /** Valid `hideFrom` targets, mirroring HIDE_FROM in astro-daybook/src/lib/content/schema.ts. */
 export const DAYBOOK_HIDE_FROM_OPTIONS = ['home', 'rss', 'archive', 'search', 'tag', 'category', 'sitemap'] as const;
 
+const CAP_FIELD: FrontmatterField = {
+  name: 'cap',
+  type: 'boolean',
+  required: false,
+  defaultValue: 'false',
+  hintKey: 'common.fieldHint.daybookCap',
+};
+
 /**
  * Field sets mirror astro-daybook/src/lib/content/schema.ts: daily and post
  * extend the shared base fields, while page has its own smaller shape (no
@@ -39,6 +47,7 @@ export const DAYBOOK_FIELDS: Record<DaybookKind, FrontmatterField[]> = {
     { name: 'hideFrom', type: 'enum-list', required: false, options: [...DAYBOOK_HIDE_FROM_OPTIONS] },
     { name: 'draft', type: 'boolean', required: false },
     { name: 'pin', type: 'boolean', required: false },
+    CAP_FIELD,
     { name: 'hideHomeTitle', type: 'boolean', required: false },
     { name: 'comments', type: 'boolean', required: false },
   ],
@@ -56,6 +65,7 @@ export const DAYBOOK_FIELDS: Record<DaybookKind, FrontmatterField[]> = {
     { name: 'hideFrom', type: 'enum-list', required: false, options: [...DAYBOOK_HIDE_FROM_OPTIONS] },
     { name: 'draft', type: 'boolean', required: false },
     { name: 'pin', type: 'boolean', required: false },
+    CAP_FIELD,
     { name: 'comments', type: 'boolean', required: false },
   ],
   page: [
@@ -136,29 +146,22 @@ export function buildDaybookDocument(kind: DaybookKind, input: DaybookDocumentIn
     lines.push(...serializeFieldLines(key, value));
   };
 
-  if (kind === 'daily') {
-    if (title) add('title', title);
-    add('date', input.date);
-    add('draft', false);
-    add('pin', false);
-    add('hideHomeTitle', false);
-    add('comments', true);
-  } else if (kind === 'post') {
-    if (title) add('title', title);
-    add('date', input.date);
+  if (title) add('title', title);
+  add('date', input.date);
+  if (kind === 'post') {
     add('categories', []);
     add('tags', []);
     add('keywords', []);
-    add('draft', false);
-    add('pin', false);
-    add('comments', true);
-  } else {
-    if (title) add('title', title);
-    add('date', input.date);
+  } else if (kind === 'page') {
     add('hideFrom', []);
-    add('draft', false);
-    add('comments', true);
   }
+  add('draft', false);
+  if (kind !== 'page') {
+    add('pin', false);
+    add('cap', false);
+  }
+  if (kind === 'daily') add('hideHomeTitle', false);
+  add('comments', true);
 
   return `---\n${lines.join('\n')}\n---\n\n`;
 }

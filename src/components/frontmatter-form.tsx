@@ -40,7 +40,7 @@ function fieldHint(field: FrontmatterField, t: ReturnType<typeof useT>): string 
   }
   if (field.type === 'enum-list') parts.push(t('editor.form.multiSelectHint'));
   if (!description && field.name !== 'categories') {
-    const hint = knownFieldHint(field.name, field.type);
+    const hint = field.hintKey ? t(field.hintKey) : knownFieldHint(field.name, field.type);
     if (hint) parts.push(hint);
   }
   return parts.length ? parts.join('；') : undefined;

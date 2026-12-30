@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { restoreToEditorState } from '@/lib/backup/model';
 import { defaultSettings } from '@/lib/config/defaults';
 import { settingsSchema } from '@/lib/config/schema';
 import { contentSignature } from '@/lib/content/model';
@@ -14,6 +15,9 @@ import {
   isDaybookContentPath,
   nextDailyFilename,
 } from '@/lib/daybook/model';
+import { draftFromText, draftToBackup } from '@/lib/drafts/model';
+import { buildFrontmatterPatch, buildNewPostDocument, formValuesFromData } from '@/lib/frontmatter/fields';
+import { parseDocument } from '@/lib/markdown/document';
 import { buildTreeModel } from '@/lib/tree/model';
 import { formatInTimeZone } from '@/lib/utils/date';
 
@@ -49,6 +53,42 @@ describe('daybook paths and fields', () => {
       expect(fields.find((field) => field.name === 'date')?.type).toBe('datetime');
       expect(fields.find((field) => field.name === 'updated')?.type).toBe('datetime');
     }
+  });
+
+  it.each(['daily/notes.md', 'post/notes.md'])('supports optional Cap verification in %s without changing password', (path) => {
+    const fields = daybookFieldsForPath(path);
+    expect(fields.find((field) => field.name === 'cap')).toMatchObject({ type: 'boolean', required: false });
+    const input = { title: '笔记', date: '2026-06-01' };
+    expect(parseDocument(buildNewPostDocument(fields, input)).data.cap).toBe(false);
+
+    const original = { ...input, password: 'paper' };
+    const form = formValuesFromData(fields, original);
+    expect(form.cap).toBe(false);
+    expect(buildFrontmatterPatch(fields, form, original).patch).toEqual({});
+    expect(buildFrontmatterPatch(fields, { ...form, cap: true }, original).patch).toEqual({ cap: true });
+
+    const enabled = { ...original, cap: true };
+    expect(formValuesFromData(fields, enabled).cap).toBe(true);
+    expect(buildFrontmatterPatch(fields, form, enabled).patch).toEqual({ cap: false });
+  });
+
+  it('restores cap from older drafts without overriding an explicit checkbox edit', () => {
+    const path = 'post/notes.mdx';
+    const fields = daybookFieldsForPath(path);
+    const text = "---\ntitle: 笔记\ndate: '2026-06-01'\ncap: true\n---\n正文\n";
+    const draft = draftFromText({
+      repoKey: 'demo:owner/daybook@main',
+      path,
+      text,
+      fields: fields.filter((field) => field.name !== 'cap'),
+      baseSha: 'original',
+    });
+    const restored = restoreToEditorState(draftToBackup(draft), text, { fields });
+    expect(restored.form.cap).toBe(true);
+    expect(buildFrontmatterPatch(fields, restored.form, restored.originalData).patch).toEqual({});
+
+    draft.state.form.cap = false;
+    expect(restoreToEditorState(draftToBackup(draft), text, { fields }).form.cap).toBe(false);
   });
 
   it('keeps only the daybook allowlist and its content markdown visible', () => {
@@ -95,13 +135,14 @@ describe('daybook paths and fields', () => {
     expect(daily).toContain('title: 今天的记录');
     expect(daily).toContain('draft: false');
     expect(daily).toContain('pin: false');
+    expect(parseDocument(daily).data.cap).toBe(false);
     expect(daily).toContain('comments: true');
     expect(daily).toContain('hideHomeTitle: false');
     expect(daily.endsWith('---\n\n')).toBe(true);
-    expect(frontmatterKeys(daily)).toEqual(['title', 'date', 'draft', 'pin', 'hideHomeTitle', 'comments']);
+    expect(frontmatterKeys(daily)).toEqual(['title', 'date', 'draft', 'pin', 'cap', 'hideHomeTitle', 'comments']);
 
     const untitled = buildDaybookDocument('daily', { title: '', date: '2026-06-01' });
-    expect(frontmatterKeys(untitled)).toEqual(['date', 'draft', 'pin', 'hideHomeTitle', 'comments']);
+    expect(frontmatterKeys(untitled)).toEqual(['date', 'draft', 'pin', 'cap', 'hideHomeTitle', 'comments']);
 
     const timed = buildDaybookDocument('daily', { title: '带时间', date: '2026-06-01 12:34:56' });
     expect(timed).toContain("date: '2026-06-01 12:34:56'");
@@ -112,10 +153,22 @@ describe('daybook paths and fields', () => {
     expect(post).toContain('keywords: []');
     expect(post).toContain('draft: false');
     expect(post).toContain('pin: false');
+    expect(parseDocument(post).data.cap).toBe(false);
     expect(post).toContain('comments: true');
-    expect(frontmatterKeys(post)).toEqual(['title', 'date', 'categories', 'tags', 'keywords', 'draft', 'pin', 'comments']);
+    expect(frontmatterKeys(post)).toEqual([
+      'title',
+      'date',
+      'categories',
+      'tags',
+      'keywords',
+      'draft',
+      'pin',
+      'cap',
+      'comments',
+    ]);
 
     const page = buildDaybookDocument('page', { title: '关于', date: '2026-06-01' });
+    expect(daybookFieldsForPath('pages/guestbook.mdx').some((field) => field.name === 'cap')).toBe(false);
     expect(page).toContain('title: 关于');
     expect(page).toContain("date: '2026-06-01'");
     expect(page).toContain('draft: false');

@@ -1,4 +1,9 @@
-import { buildFrontmatterPatch, type FrontmatterField, type FrontmatterFormValues } from '@/lib/frontmatter/fields';
+import {
+  buildFrontmatterPatch,
+  type FrontmatterField,
+  type FrontmatterFormValues,
+  formValuesFromData,
+} from '@/lib/frontmatter/fields';
 import {
   composeDocument,
   type DocumentMeta,
@@ -162,6 +167,7 @@ export interface RestoredEditorState {
 export interface RestoreOptions {
   /** Non Markdown files always restore as whole-file source text; no YAML is read. */
   plainText?: boolean;
+  fields?: readonly FrontmatterField[];
 }
 
 /**
@@ -188,13 +194,19 @@ export function restoreToEditorState(
       loadedSha: backup.baseSha,
     };
   }
+  // 旧版表单没有收录的字段（如 daybook 的 cap）从草稿 YAML 还原，保留表单中已编辑的值。
+  const form = { ...backup.state.form };
+  if (backup.mode === 'form' && options.fields) {
+    const missing = options.fields.filter((field) => !Object.hasOwn(form, field.name));
+    if (missing.length) Object.assign(form, formValuesFromData(missing, parseDocument(backup.text).data));
+  }
   return {
     mode: backup.mode,
     body: backup.state.body,
     rawInner: backup.state.rawInner,
     hasFrontmatter: backup.state.hasFrontmatter,
     fmError: backup.state.fmError,
-    form: { ...backup.state.form },
+    form,
     sourceText: backup.state.sourceText,
     originalData: parseDocument(remoteText).data,
     loadedSha: backup.baseSha,
