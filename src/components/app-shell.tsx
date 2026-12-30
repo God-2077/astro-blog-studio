@@ -23,6 +23,8 @@ import { useRateLimit } from '@/stores/rate-limit';
 import { useUi } from '@/stores/ui';
 import { useVault } from '@/stores/vault';
 
+const demoLinkClass = 'underline decoration-line underline-offset-2 hover:text-sakura';
+
 export function AppShell() {
   const t = useT();
   const locale = useActiveLocale();
@@ -215,16 +217,12 @@ export function AppShell() {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-paper/70 px-3 py-2 text-[10.5px] text-ink-soft">
           <span>{t('shell.demo.banner')}</span>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="abs-btn abs-btn-ghost text-[11px]" onClick={() => void switchDemo()}>
-              {t(config.daybook ? 'shell.demo.toBlog' : 'shell.demo.toDaybook')}
-            </button>
-            <Link
-              to="/settings"
-              onClick={guardLeave('/settings')}
-              className="underline decoration-line underline-offset-2 hover:text-sakura"
-            >
+            <Link to="/settings" onClick={guardLeave('/settings')} className={demoLinkClass}>
               {t('shell.demo.settings')}
             </Link>
+            <button type="button" className={demoLinkClass} onClick={() => void switchDemo()}>
+              {t(config.daybook ? 'shell.demo.toBlog' : 'shell.demo.toDaybook')}
+            </button>
             <button
               type="button"
               className="font-semibold text-sakura underline decoration-dashed underline-offset-2"
