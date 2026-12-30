@@ -68,6 +68,24 @@ async function tokenContrast(
 }
 
 test.describe('demo mode', () => {
+  test('keeps demo active across navigation until explicit exit', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: '先看演示' }).click();
+    const bar = page.locator('.abs-topbar');
+    await bar.getByRole('link', { name: '设置' }).click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await page.reload();
+    await bar.locator('.abs-brand').click();
+    await expect(page.getByText('今天写点什么？')).toBeVisible();
+    await page.getByRole('button', { name: /退出演示/ }).click();
+    await expect(page).toHaveURL(/\/#\/setup$/);
+
+    await page.goto('/#/?demo=1');
+    await bar.getByRole('link', { name: '设置' }).click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.getByRole('button', { name: /退出演示/ })).toBeVisible();
+  });
+
   test('opens the workbench, saves a note, and shows the in-memory receipt', async ({ page }) => {
     const githubCalls: string[] = [];
     page.on('request', (request) => {
