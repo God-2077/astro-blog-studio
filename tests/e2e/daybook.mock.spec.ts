@@ -195,7 +195,7 @@ test.describe('daybook content repository (mocked GitHub)', () => {
     const cap = page.getByRole('checkbox', { name: 'cap', exact: true });
     await page.locator('.abs-tree-row[title="post/hello-content-repo.mdx"]').first().click();
     await expect(cap).toBeChecked();
-    await expect(cap).toHaveAccessibleDescription(/config\/site\.ts/);
+    await expect(cap).toHaveAccessibleDescription('Cap 人机验证');
     await page.locator('.abs-tree-row[title="pages/guestbook.md"]').first().click();
     await expect(page.locator('.cm-content')).toContainText('留言板正文');
     await expect(cap).toHaveCount(0);

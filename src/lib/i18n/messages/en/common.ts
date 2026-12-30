@@ -45,7 +45,7 @@ const common: CommonMessages = {
     cover: 'Cover image path',
     categories: 'Use > to nest categories',
     hideFrom: 'home / home_rss / rss / all',
-    daybookCap: 'Require verification to read the full text. Set up Cap in config/site.ts first.',
+    daybookCap: 'Cap human verification',
   },
   noDate: 'No date',
   untitled: 'Untitled',
