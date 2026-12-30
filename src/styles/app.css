@@ -325,6 +325,20 @@
     box-shadow: var(--abs-shadow-sm);
   }
 
+  /* 草稿箱中把品牌按钮的点击范围扩展至顶栏，独立操作保持在上层。 */
+  .abs-topbar[data-drafts] .abs-brand::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    cursor: pointer;
+  }
+
+  .abs-topbar[data-drafts] :is(a, button):not(.abs-brand) {
+    position: relative;
+    z-index: 2;
+  }
+
   .abs-brand {
     display: flex;
     align-items: center;

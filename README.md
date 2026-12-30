@@ -19,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 <http://localhost:5173>；先看界面：<http://localhost:5173/?demo=1>。
+打开 <http://localhost:5173>；先看界面：<http://localhost:5173/?demo=1>。在草稿箱中，点击顶栏品牌或空白处可返回文章列表，已存草稿会保留。
 
 - 单元测试：`pnpm test`
 - 类型检查 / 静态检查 / 构建：`pnpm typecheck`、`pnpm lint`、`pnpm build`

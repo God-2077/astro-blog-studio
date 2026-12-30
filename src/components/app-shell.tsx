@@ -35,7 +35,10 @@ export function AppShell() {
   const reopenUpdate = usePwaUpdate((state) => state.reopenPrompt);
   const cachedCount = useContent((state) => state.cachedCount);
   const { checkNow, pending: contentPending } = useContentActions();
-  const activePath = new URLSearchParams(location.search).get('path');
+  const params = new URLSearchParams(location.search);
+  const activePath = params.get('path');
+  const inDrafts = location.pathname === '/' && params.get('drafts') === '1';
+  const newPostUrl = inDrafts ? '/?drafts=1&new=1' : '/?new=1';
 
   // Load the encrypted local article cache once, then reconcile it with HEAD.
   useContentSync();
@@ -91,7 +94,7 @@ export function AppShell() {
 
   return (
     <div className="abs-shell">
-      <header className="abs-topbar">
+      <header className="abs-topbar" data-drafts={inDrafts || undefined}>
         <button
           type="button"
           className="abs-icon-btn lg:hidden"
@@ -132,8 +135,8 @@ export function AppShell() {
 
         <div className="ml-auto flex items-center gap-1.5">
           <Link
-            to="/?new=1"
-            onClick={guardLeave('/?new=1')}
+            to={newPostUrl}
+            onClick={guardLeave(newPostUrl)}
             className="abs-btn abs-btn-primary hidden h-8 px-3 text-[11px] sm:inline-flex"
           >
             <Plus aria-hidden className="size-3.5" />

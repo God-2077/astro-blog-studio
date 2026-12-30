@@ -757,6 +757,16 @@ test.describe('demo mode', () => {
     await expect(sheet.getByText('草稿乙', { exact: true })).toBeVisible();
     await expect(sheet.locator('ul li')).toHaveCount(2);
 
+    for (const target of ['.abs-brand', '.abs-topbar']) {
+      await page.locator(target).click({ position: { x: 6, y: 20 } });
+      await expect(sheet.getByRole('heading', { name: '最近动过' })).toBeVisible();
+      await page
+        .getByRole('button', { name: /草稿箱/ })
+        .first()
+        .click();
+      await expect(sheet.locator('ul li')).toHaveCount(2);
+    }
+
     // 从草稿箱打开时保留「保存草稿」；保存后离开不再确认。
     await sheet.getByText('草稿甲', { exact: true }).click();
     await expect(page).toHaveURL(/draft=1/);

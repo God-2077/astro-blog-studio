@@ -44,15 +44,21 @@ export function DashboardPage() {
   const parkPendingDraft = useParkPendingDraft();
   const repoKey = backupRepoKey(mode, repo);
   const isDaybook = config.daybook;
-  const [listMode, setListMode] = useState<'posts' | 'drafts'>(params.get('drafts') === '1' ? 'drafts' : 'posts');
+  const listMode = params.get('drafts') === '1' ? 'drafts' : 'posts';
 
   useEffect(() => {
     void loadDrafts(repoKey);
   }, [loadDrafts, repoKey]);
 
   const toggleListMode = (): void => {
-    if (listMode === 'posts') void loadDrafts(repoKey);
-    setListMode(listMode === 'drafts' ? 'posts' : 'drafts');
+    const next = new URLSearchParams(params);
+    if (listMode === 'posts') {
+      void loadDrafts(repoKey);
+      next.set('drafts', '1');
+    } else {
+      next.delete('drafts');
+    }
+    setParams(next, { replace: true });
   };
 
   const sorted = useMemo(() => sortPosts(content.summaries, sortKey), [content.summaries, sortKey]);
