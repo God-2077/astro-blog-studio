@@ -25,7 +25,7 @@ export function ProtectedLayout() {
   }, [demo]);
 
   const repo = settings.repo;
-  const token = repo && vault.status === 'unlocked' ? vaultSession.getTokenForRepo(repoTokenKey(repo)) : null;
+  const token = !demo && repo && vault.status === 'unlocked' ? vaultSession.getTokenForRepo(repoTokenKey(repo)) : null;
 
   const gateway = useMemo(() => {
     if (!repo || vault.status !== 'unlocked' || !token) return null;
@@ -40,7 +40,7 @@ export function ProtectedLayout() {
 
   if (demo) {
     return (
-      <DemoGatewayProvider>
+      <DemoGatewayProvider daybook={new URLSearchParams(window.location.search).get('daybook') === '1'}>
         <Outlet />
       </DemoGatewayProvider>
     );

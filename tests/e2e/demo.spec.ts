@@ -68,6 +68,50 @@ async function tokenContrast(
 }
 
 test.describe('demo mode', () => {
+  test('switches between isolated Daybook and Astro demos without GitHub', async ({ page }) => {
+    const calls: string[] = [];
+    await page.route('https://api.github.com/**', (route) => {
+      calls.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto('/');
+    await page.getByRole('link', { name: '先看演示' }).click();
+    const daily = page.locator('.abs-tree-row[title="daily/2026-10-18-01.md"]').first();
+    const blog = page.locator('.abs-tree-row').filter({ hasText: 'note' }).first();
+    await expect(blog).toBeVisible();
+    await page.getByRole('button', { name: '切换到 Daybook' }).click();
+    await expect(page.getByText('雨后的早市', { exact: true })).toBeVisible();
+    await expect(blog).toHaveCount(0);
+    await daily.click();
+    await expect(page.locator('.cm-content')).toContainText('买了四个橘子');
+    await page.reload();
+    await expect(page.locator('.cm-content')).toContainText('买了四个橘子');
+    const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
+    await title.fill('早市的橘子');
+    await page.locator('.abs-stamp').click();
+    await page.getByRole('button', { name: '确认盖章' }).click();
+    await expect(page.getByText('已提交 · 1 个提交')).toBeVisible();
+    await page.locator('.abs-tree-row[title="post/walks.mdx"]').first().click();
+    const cap = page.getByRole('checkbox', { name: 'cap', exact: true });
+    await expect(cap).toBeChecked();
+    await page.locator('.abs-tree-row[title="pages/guestbook.md"]').first().click();
+    await expect(page.locator('.cm-content')).toContainText('你最喜欢在哪条街上散步');
+    await expect(cap).toHaveCount(0);
+    await page.locator('.abs-topbar').getByRole('link', { name: '新建' }).click();
+    await expect(page.getByRole('heading', { name: '新建什么？' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: '看设置' }).click();
+    await expect(page.getByRole('button', { name: /Frontmatter 字段/ })).toHaveCount(0);
+    await page.getByRole('button', { name: '切换到 Astro 博客' }).click();
+    await expect(blog).toBeVisible();
+    await expect(daily).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /退出演示/ })).toBeVisible();
+    await page.getByRole('button', { name: '切换到 Daybook' }).click();
+    await daily.click();
+    await expect(title).toHaveValue('早市的橘子');
+    expect(calls).toEqual([]);
+  });
+
   test('keeps demo active across navigation until explicit exit', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: '先看演示' }).click();

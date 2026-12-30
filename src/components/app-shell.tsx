@@ -1,18 +1,23 @@
 import { Github, LockKeyhole, Menu, Plus, RefreshCw, Settings, Sparkles, X } from 'lucide-react';
 import { type MouseEvent, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { confirmAction } from '@/components/confirm-toast';
 import { TreePanel } from '@/components/tree-panel';
 import { useAutoLock } from '@/hooks/use-auto-lock';
 import { useContentActions, useContentSync } from '@/hooks/use-content-sync';
 import { useTreeModel } from '@/hooks/use-data';
+import { useParkPendingDraft } from '@/hooks/use-pending-draft';
+import { flushActiveBackup } from '@/lib/backup/flush';
 import { APP_NAME, APP_URL, APP_VERSION } from '@/lib/config/app-meta';
 import { useGateway } from '@/lib/gateway/context';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
 import { unlockReturnState } from '@/lib/navigation/unlock-return';
 import { cn } from '@/lib/utils/cn';
 import { useContent } from '@/stores/content';
+import { useDrafts } from '@/stores/drafts';
 import { useEditorGuard } from '@/stores/editor';
+import { useLastCommit } from '@/stores/last-commit';
 import { usePwaUpdate } from '@/stores/pwa';
 import { useRateLimit } from '@/stores/rate-limit';
 import { useUi } from '@/stores/ui';
@@ -21,7 +26,8 @@ import { useVault } from '@/stores/vault';
 export function AppShell() {
   const t = useT();
   const locale = useActiveLocale();
-  const { mode, repo } = useGateway();
+  const { mode, repo, config } = useGateway();
+  const parkPendingDraft = useParkPendingDraft();
   const { tree, model, fromCache } = useTreeModel();
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,6 +56,23 @@ export function AppShell() {
       cancelLabel: t('shell.leave.cancel'),
       danger: true,
     }));
+
+  const switchDemo = async () => {
+    if (!(await confirmLeave())) return;
+    await flushActiveBackup();
+    if ((await parkPendingDraft()) === 'failed') {
+      toast.error(t('errors.repo.parkFailed'));
+      return;
+    }
+    useContent.getState().reset();
+    useDrafts.getState().reset();
+    useLastCommit.getState().clear();
+    const url = new URL(window.location.href);
+    if (config.daybook) url.searchParams.delete('daybook');
+    else url.searchParams.set('daybook', '1');
+    window.history.replaceState(window.history.state, '', url);
+    navigate('/', { replace: true });
+  };
 
   // 未保存时同步 preventDefault 挡住 <Link> 的默认跳转，等确认后再 navigate；
   // 带修饰键或中键仍交给浏览器（新标签页打开），不改原生行为。
@@ -191,7 +214,10 @@ export function AppShell() {
       {mode === 'demo' ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-paper/70 px-3 py-2 text-[10.5px] text-ink-soft">
           <span>{t('shell.demo.banner')}</span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="abs-btn abs-btn-ghost text-[11px]" onClick={() => void switchDemo()}>
+              {t(config.daybook ? 'shell.demo.toBlog' : 'shell.demo.toDaybook')}
+            </button>
             <Link
               to="/settings"
               onClick={guardLeave('/settings')}

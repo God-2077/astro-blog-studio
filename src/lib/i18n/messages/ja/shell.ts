@@ -13,6 +13,8 @@ const shell: ShellMessages = {
     projectSource: 'GitHub でプロジェクトのソースを開く',
   },
   demo: {
+    toDaybook: 'Daybook に切り替え',
+    toBlog: 'Astro ブログに切り替え',
     badge: 'デモモード',
     banner:
       'デモモード：サンプルリポジトリはメモリ上にだけあり、GitHub には接続しません。未保存下書きはこのデバイスのデモ用キーに保存されます。再読み込みすると最初のサンプルに戻ります。',

@@ -19,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 <http://localhost:5173>；先看界面：<http://localhost:5173/?demo=1>。在草稿箱中，点击顶栏品牌或空白处可返回文章列表，已存草稿会保留。切换页面或刷新会保留演示模式，点击「退出演示」可离开。
+打开 <http://localhost:5173>；先看界面：<http://localhost:5173/?demo=1>。在草稿箱中，点击顶栏品牌或空白处可返回文章列表，已存草稿会保留。演示提示条可在 Astro 博客和 Daybook 之间切换，也可用 `?demo=1&daybook=1` 直接进入 Daybook。两个示例仓库的修改互相独立，切换时保留。刷新会恢复示例内容并保留当前模式，点击「退出演示」可离开。
 
 - 单元测试：`pnpm test`
 - 类型检查 / 静态检查 / 构建：`pnpm typecheck`、`pnpm lint`、`pnpm build`
