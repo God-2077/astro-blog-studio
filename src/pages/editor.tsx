@@ -782,6 +782,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         branch: repo.defaultBranch,
         sha: loadedSha,
       });
+      queryClient.removeQueries({ queryKey: ['file', key, path], exact: true });
       await backup.markSaved();
       await clearLocalDraft();
       await queryClient.invalidateQueries({ queryKey: ['tree', key] });
@@ -839,6 +840,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         at: Date.now(),
         ...(result.htmlUrl ? { htmlUrl: result.htmlUrl } : {}),
       });
+      for (const removed of [path, target]) queryClient.removeQueries({ queryKey: ['file', key, removed], exact: true });
       await backup.markSaved();
       await clearLocalDraft();
       await queryClient.invalidateQueries({ queryKey: ['tree', key] });
