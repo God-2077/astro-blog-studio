@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { Github, LockKeyhole, Menu, Plus, RefreshCw, Settings, Sparkles, X } from 'lucide-react';
 import { type MouseEvent, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -106,6 +107,15 @@ export function AppShell() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
+  }, [setSidebarOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
   }, [setSidebarOpen]);
 
   const handleLock = async (): Promise<void> => {
@@ -275,15 +285,11 @@ export function AppShell() {
         </a>
       </footer>
 
-      {sidebarOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[var(--abs-overlay)] backdrop-blur-[2px]"
-            aria-label={t('shell.nav.closeSidebar')}
-            onClick={() => setSidebarOpen(false)}
-          />
-          <div className="absolute inset-y-0 left-0 w-[min(86vw,320px)] p-3">
+      <Dialog.Root open={sidebarOpen} onOpenChange={setSidebarOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--abs-overlay)] backdrop-blur-[2px]" />
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-40 w-[min(86vw,320px)] p-3">
+            <Dialog.Title className="sr-only">{t('shell.tree.title')}</Dialog.Title>
             <TreePanel
               model={model}
               activePath={activePath}
@@ -293,9 +299,9 @@ export function AppShell() {
               onRetry={retryTree}
               onRefresh={() => void checkNow()}
             />
-          </div>
-        </div>
-      ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

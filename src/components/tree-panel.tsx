@@ -57,6 +57,8 @@ export function TreePanel({ model, activePath, isLoading, refreshing, error, onR
 
   const openFile = async (path: string): Promise<void> => {
     if (path !== activePath && useEditorGuard.getState().dirty) {
+      // 先释放模态抽屉，确保外部的离开确认可操作。
+      setSidebarOpen(false);
       const leave = await confirmAction(t('shell.leave.title'), {
         confirmLabel: t('shell.leave.confirm'),
         cancelLabel: t('shell.leave.cancel'),
@@ -154,7 +156,7 @@ export function TreePanel({ model, activePath, isLoading, refreshing, error, onR
         </label>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 pb-2">
         {isLoading ? (
           <div className="p-2">
             <SkeletonList rows={6} />
