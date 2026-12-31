@@ -35,6 +35,7 @@ const settings: SettingsMessages = {
     extensions: '檔案副檔名',
     extensionsHint: '逗號分隔；非 .md / .mdx 以純文字編輯',
     timezone: '時區',
+    invalidTimezone: '時區無效，請輸入 Asia/Shanghai 等有效時區。',
     timezoneHint: '用於 date 範本與 updated',
     visible: '目前可見',
     visibleHint: '來自檔案樹',

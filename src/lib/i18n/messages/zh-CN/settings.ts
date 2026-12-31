@@ -35,6 +35,7 @@ const settings = {
     extensions: '文件扩展名',
     extensionsHint: '逗号分隔；非 .md / .mdx 按纯文本编辑',
     timezone: '时区',
+    invalidTimezone: '时区无效，请输入 Asia/Shanghai 等有效时区。',
     timezoneHint: '用于 date 模板与 updated',
     visible: '当前可见',
     visibleHint: '来自文件树',

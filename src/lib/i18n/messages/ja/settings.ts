@@ -36,6 +36,7 @@ const settings: SettingsMessages = {
     extensions: 'ファイル拡張子',
     extensionsHint: 'カンマ区切り。.md / .mdx 以外はプレーンテキストとして編集',
     timezone: 'タイムゾーン',
+    invalidTimezone: 'Asia/Shanghai など、有効なタイムゾーンを入力してください。',
     timezoneHint: 'date テンプレートと updated に使用',
     visible: '現在表示中',
     visibleHint: 'ファイルツリーから',
