@@ -357,16 +357,14 @@ export class LiveGateway implements GitHubGateway {
         data.truncated !== false ||
         !Array.isArray(data.tree) ||
         data.tree.some(
-          (item) =>
-            !item.path ||
-            !item.type ||
-            !item.sha ||
-            item.path === input.to ||
-            (item.type !== 'tree' && input.to.startsWith(`${item.path}/`)),
+          (item) => !item.path || !item.type || !item.sha || (item.type !== 'tree' && input.to.startsWith(`${item.path}/`)),
         ) ||
         !data.tree.some((item) => item.path === input.from && item.type === 'blob' && item.sha === input.sha)
       ) {
         throw new AppError('CONFLICT', { detail: t('errors.live.remoteChangedMove') });
+      }
+      if (data.tree.some((item) => item.path === input.to)) {
+        throw new AppError('CONFLICT', { detail: t('errors.fixture.targetExists') });
       }
       const tree = await this.octokit.request('POST /repos/{owner}/{repo}/git/trees', {
         owner: this.owner,

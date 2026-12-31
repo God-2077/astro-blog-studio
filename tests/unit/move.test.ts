@@ -5,6 +5,8 @@ const input = { from: 'a.md', to: 'b.md', text: 'new', message: 'move', sha: 'ol
 const src = { path: 'a.md', type: 'blob', sha: 'old' };
 it.each([
   ['occupied', [src, { ...src, path: 'b.md' }], false],
+  ['mismatch', [src], false],
+  ['incomplete', [src, { type: 'blob', sha: 'other' }], false],
   ['changed', [{ ...src, sha: 'changed' }], false],
   ['missing', [], false],
   ['truncated', [src], true],
@@ -26,7 +28,7 @@ it.each([
       if (path === 'ref/heads/main') return Response.json({ object: { sha: 'head' } });
       if (path === 'commits/head') return Response.json({ tree: { sha: 'snapshot' } });
       expect(path).toBe('trees/snapshot?recursive=1');
-      return Response.json({ tree, truncated, sha: 'snapshot' });
+      return Response.json({ tree, truncated, sha: scenario === 'mismatch' ? 'other' : 'snapshot' });
     },
   });
   if (scenario === 'safe') {
