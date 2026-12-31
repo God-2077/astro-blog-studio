@@ -31,7 +31,7 @@ const GRAPHQL_BATCH_SIZE = 20;
 /** Keep the Contents fallback from firing one burst per indexed batch. */
 const REST_FALLBACK_CONCURRENCY = 4;
 // 禁用解码器自动剥离 BOM 的行为，交给文档模型记录并在保存时还原。
-const fileDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const fileDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 
 /**
  * GitHub answers API requests with `Cache-Control: private, max-age=60`
@@ -48,6 +48,8 @@ function withNoStore(baseFetch: typeof fetch): typeof fetch {
 interface GraphqlBlob {
   oid: string;
   byteSize: number;
+  isBinary: boolean | null;
+  isTruncated: boolean;
   text: string | null;
 }
 
@@ -180,20 +182,29 @@ export class LiveGateway implements GitHubGateway {
       if (data.size > MAX_FILE_BYTES) {
         throw new AppError('UNSUPPORTED', { message: t('errors.live.fileTooLarge', { count: MAX_FILE_BYTES }) });
       }
-      let bytes: Uint8Array;
-      if (data.content && data.encoding === 'base64') {
-        bytes = base64ToBytes(data.content);
-      } else {
+      // Contents 对空文件返回空 base64；缺失内容或非空文件的占位符仍需回退。
+      if (!data.sha || !Number.isInteger(data.size) || data.size < 0) throw new AppError('UNSUPPORTED');
+      let { content, encoding } = data;
+      if (encoding !== 'base64' || typeof content !== 'string' || (content === '' && data.size !== 0)) {
         const blob = await this.octokit.git.getBlob({
           owner: this.owner,
           repo: this.name,
           file_sha: data.sha,
           request: { signal },
         });
-        bytes = base64ToBytes(blob.data.content);
+        if (blob.data.sha !== data.sha || blob.data.size !== data.size) throw new AppError('UNSUPPORTED');
+        content = blob.data.content;
+        encoding = blob.data.encoding;
       }
-      const text = fileDecoder.decode(bytes);
-      return { path, text, sha: data.sha, size: data.size };
+      if (encoding !== 'base64' || typeof content !== 'string') throw new AppError('UNSUPPORTED');
+      try {
+        const bytes = base64ToBytes(content);
+        if (bytes.length !== data.size || bytes.includes(0)) throw new AppError('UNSUPPORTED');
+        return { path, text: fileDecoder.decode(bytes), sha: data.sha, size: data.size };
+      } catch {
+        // 无效的 Base64 或 UTF-8 不能被误报为网络故障。
+        throw new AppError('UNSUPPORTED');
+      }
     });
   }
 
@@ -236,7 +247,7 @@ export class LiveGateway implements GitHubGateway {
     const aliases = paths.map((path, index) => {
       variables[`e${index}`] = `${this.branch}:${path}`;
       definitions.push(`$e${index}: String!`);
-      return `f${index}: object(expression: $e${index}) { ... on Blob { oid byteSize text } }`;
+      return `f${index}: object(expression: $e${index}) { ... on Blob { oid byteSize isBinary isTruncated text } }`;
     });
     const query = `query(${definitions.join(', ')}) { repository(owner: $owner, name: $name) { ${aliases.join('\n')} } }`;
 
@@ -262,7 +273,9 @@ export class LiveGateway implements GitHubGateway {
     const files: FileContent[] = [];
     paths.forEach((path, index) => {
       const blob = repository[`f${index}`];
-      if (!blob?.text || blob.byteSize > MAX_FILE_BYTES) return;
+      if (!blob?.oid || blob.isBinary || blob.isTruncated || typeof blob.text !== 'string') return;
+      if (!Number.isInteger(blob.byteSize) || blob.byteSize < 0 || blob.byteSize > MAX_FILE_BYTES) return;
+      if ((blob.text === '') !== (blob.byteSize === 0)) return;
       files.push({ path, text: blob.text, sha: blob.oid, size: blob.byteSize });
     });
     return files;

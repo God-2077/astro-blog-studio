@@ -119,3 +119,68 @@ describe('LiveGateway.readFiles batch', () => {
     expect(calls.filter((url) => url.endsWith('/graphql'))).toHaveLength(1);
   });
 });
+
+describe('empty GitHub files', () => {
+  it('accepts only complete text blobs, including zero bytes', async () => {
+    const gateway = createGateway(async () =>
+      mockJson({
+        data: {
+          repository: {
+            f0: { oid: 'empty', byteSize: 0, text: '' },
+            f1: { oid: 'null', byteSize: 0, text: null },
+            f2: { oid: 'missing', byteSize: 0 },
+            f3: { oid: 'bad', byteSize: 42, text: '' },
+            f4: { oid: 'binary', byteSize: 2, text: 'ab', isBinary: true },
+            f5: { oid: 'cut', byteSize: 30, text: 'part', isTruncated: true },
+            f6: { oid: 'no-size', text: '' },
+          },
+        },
+      }),
+    );
+    expect(await gateway.readFiles(['空.md', 'null', 'missing', 'bad', 'binary', 'cut', 'no-size'])).toEqual([
+      { path: '空.md', sha: 'empty', text: '', size: 0 },
+    ]);
+  });
+
+  it('reads empty base64 from Contents without requesting a blob, including after GraphQL fallback', async () => {
+    const calls: string[] = [];
+    const gateway = createGateway(async (input) => {
+      calls.push(new URL(String(input)).pathname);
+      if (String(input).endsWith('/graphql')) return mockJson({ errors: [{}] });
+      if (String(input).includes('/contents/'))
+        return mockJson({ type: 'file', sha: 'empty', size: 0, encoding: 'base64', content: '' });
+      return new Response(null, { status: 404 });
+    });
+    const empty = { path: 'a.md', sha: 'empty', size: 0, text: '' };
+    expect(await gateway.readFile('a.md')).toEqual(empty);
+    expect(await gateway.readFiles(['a.md'])).toEqual([empty]);
+    expect(calls.map((path) => path.split('/').at(-1))).toEqual(['a.md', 'graphql', 'a.md']);
+  });
+
+  it('rejects missing or inconsistent REST content and binary data', async () => {
+    for (const [size, content] of [
+      [0, null],
+      [0, undefined],
+      [1, ''],
+      [0, 'YQ=='],
+      [1, 'AA=='],
+      [1, '/w=='],
+      [0, '??'],
+      [900001, ''],
+    ] as const) {
+      const gateway = createGateway(async () => mockJson({ type: 'file', sha: 'bad', encoding: 'base64', size, content }));
+      await expect(gateway.readFile('bad.md')).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    }
+  });
+
+  it('can recover genuinely missing Contents data from a valid blob', async () => {
+    const gateway = createGateway(async (input) =>
+      mockJson(
+        String(input).includes('/contents/')
+          ? { type: 'file', sha: 'ok', size: 1, encoding: 'none', content: '' }
+          : { sha: 'ok', encoding: 'base64', size: 1, content: 'YQ==' },
+      ),
+    );
+    expect((await gateway.readFile('a.md')).text).toBe('a');
+  });
+});

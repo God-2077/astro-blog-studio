@@ -133,6 +133,18 @@ describe('local article cache', () => {
     expect(gateway.batchCalls).toBe(before + 1);
   });
 
+  it('replaces the old summary with the filename after a post is emptied', async () => {
+    const gateway = new CountingGateway(buildSeed(1));
+    renderProbe(gateway);
+    await waitForCount(1);
+    const path = 'src/content/blog/post/00.md';
+    const current = await gateway.readFile(path);
+    const saved = await gateway.writeFile({ path, text: '', sha: current.sha, branch: 'main', message: 'test: clear' });
+    await userEvent.click(screen.getByRole('button', { name: 'check' }));
+    await waitFor(() => expect(screen.getByTestId('titles').textContent).toBe('00'));
+    expect(useContent.getState().articles.get(path)?.file).toEqual({ path, text: '', size: 0, sha: saved.contentSha });
+  });
+
   it('drops a deleted post without reading a blob', async () => {
     const gateway = new CountingGateway(buildSeed(25));
     renderProbe(gateway);
