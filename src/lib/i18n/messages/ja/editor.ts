@@ -45,6 +45,7 @@ const editor: EditorMessages = {
     },
   },
   quick: {
+    recover: '元のファイルがありません。最新のローカルコピーを新規下書きとして復元しますか？',
     create: 'このパスで新規作成 · {path}',
     comparison: 'ローカル下書き {local} · リモート更新 {remote}',
     unknown: '日時不明',

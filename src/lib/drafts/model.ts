@@ -132,3 +132,8 @@ export function draftFromBackup(backup: BackupRecord): DraftRecord {
 export function draftCharCount(text: string): number {
   return text.replace(/\s+/g, '').length;
 }
+
+export function recoverMissingDraft(draft: DraftRecord | null, backup: BackupRecord | null): DraftRecord | null {
+  const latest = backup && (!draft || backup.savedAt > draft.savedAt) ? draftFromBackup(backup) : draft;
+  return latest ? { ...latest, isNew: true, baseSha: '', savedAt: Math.max(Date.now(), latest.savedAt) } : null;
+}

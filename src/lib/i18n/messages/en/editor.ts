@@ -45,6 +45,7 @@ const editor: EditorMessages = {
     },
   },
   quick: {
+    recover: 'File missing. Restore the latest local copy at this path as a new draft?',
     create: 'Create at this path · {path}',
     comparison: 'Local draft {local} · Remote edit {remote}',
     unknown: 'Time unavailable',

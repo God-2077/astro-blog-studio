@@ -40,6 +40,7 @@ const editor: EditorMessages = {
     },
   },
   quick: {
+    recover: '原檔案不存在。要將此路徑的最新本機內容還原為新稿嗎？',
     create: '在此路徑新增 · {path}',
     comparison: '本機草稿 {local} · 遠端修改 {remote}',
     unknown: '時間未知',

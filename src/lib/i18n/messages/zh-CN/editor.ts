@@ -40,6 +40,7 @@ const editor = {
     },
   },
   quick: {
+    recover: '原文件不存在。将此路径的最新本地内容恢复为新稿？',
     create: '在此路径新建 · {path}',
     comparison: '本地草稿 {local} · 远程修改 {remote}',
     unknown: '时间未知',

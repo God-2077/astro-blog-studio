@@ -27,7 +27,7 @@ import {
 } from '@/lib/backup/model';
 import { readBackup } from '@/lib/backup/store';
 import { daybookFieldsForPath } from '@/lib/daybook/model';
-import { type DraftRecord, draftFromBackup, draftToBackup } from '@/lib/drafts/model';
+import { type DraftRecord, draftFromBackup, draftToBackup, recoverMissingDraft } from '@/lib/drafts/model';
 import { readDraft, removeDraft, writeDraft } from '@/lib/drafts/store';
 import {
   buildFrontmatterPatch,
@@ -246,7 +246,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       setForm({ ...restored.form });
       setFmError(restored.fmError);
       setSourceText(restored.sourceText);
-      setOriginalData(plainText ? {} : isNew ? parsed.data : restored.originalData);
+      setOriginalData(plainText ? {} : isNew ? parseDocument(`---\n${restored.rawInner}\n---\n`).data : restored.originalData);
       setLoadedSha(isNew ? '' : restored.loadedSha);
       setEditorMode(restored.mode);
       setDirty(true);
@@ -992,18 +992,29 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
             onClick={async () => {
               setCreating(true);
               try {
-                if ((await park()) === 'failed') {
+                const [draft, saved] = await Promise.all([readDraft(repoKey, path), readBackup(repoKey, path)]);
+                const recovered = recoverMissingDraft(draft, saved);
+                if (
+                  recovered &&
+                  !(await confirmAction(t('editor.quick.recover'), { confirmLabel: t('editor.backup.restore') }))
+                )
+                  return;
+                const pending = usePendingPost.getState().draft;
+                if (pending?.path !== path && (await park()) === 'failed') {
                   toast.error(t('shell.newPost.errors.parkFailed'));
                   return;
                 }
-                const [draft, saved] = await Promise.all([
-                  readDraft(repoKey, path),
-                  backupEnabled ? readBackup(repoKey, path) : null,
-                ]);
                 const params = new URLSearchParams({ path, new: '1' });
                 if (mode === 'live') params.set('repo', repoTokenKey(repo));
-                if (draft?.isNew || saved?.isNew) params.set('draft', '1');
-                else {
+                if (recovered) {
+                  if ((await writeDraft(recovered)) !== 'saved') {
+                    toast.error(t('editor.draft.failedTitle'));
+                    return;
+                  }
+                  useDrafts.getState().remember(recovered);
+                  usePendingPost.getState().setDraft({ path, text: recovered.text });
+                  params.set('draft', '1');
+                } else if (pending?.path !== path) {
                   const text = plainText
                     ? ''
                     : buildNewPostDocument(fields, {
