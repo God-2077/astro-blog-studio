@@ -57,3 +57,30 @@ test('wraps complete commit messages in both new post dialogs', async ({ page })
     await page.keyboard.press('Escape');
   }
 });
+
+test('keeps drawer navigation inside the panel and restores focus and scroll', async ({ page }) => {
+  await page.goto('/?demo=1');
+  await page.locator('.abs-topbar').getByRole('link', { name: '设置' }).click();
+  const trigger = page.getByRole('button', { name: '打开文件索引' });
+  await page.evaluate(() => window.scrollTo(0, 120));
+  const start = await page.evaluate(() => window.scrollY);
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  const close = dialog.getByRole('button', { name: '关闭文件索引' });
+  await expect(close).toBeFocused();
+  for (const key of ['Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(key);
+    expect(await dialog.evaluate((e) => e.contains(document.activeElement))).toBe(true);
+  }
+  await page.mouse.move(120, 450);
+  await page.mouse.wheel(0, 800);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(start);
+  await trigger.click();
+  await page.touchscreen.tap(315, 350);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await close.click();
+  await expect(trigger).toBeFocused();
+});
