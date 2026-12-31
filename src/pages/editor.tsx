@@ -695,7 +695,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   };
 
   const performSave = async (overrideSha?: string): Promise<void> => {
-    if (!path || offline) return;
+    if (!path || offline || saving) return;
     const { text, errors } = buildText();
     if (reportInvalidFields(errors)) return;
     setSaving(true);
@@ -739,6 +739,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     if (!path || isNew) return;
     const { text, errors } = buildText();
     if (reportInvalidFields(errors)) return;
+    setSaving(true);
     try {
       const latest = await gateway.readFile(path);
       const result = await gateway.writeFile({
@@ -752,6 +753,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       toast.success(t('editor.commit.overwrittenToast'));
     } catch (caught) {
       toast.error(mapError(caught).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1076,7 +1079,11 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       : t('editor.frontmatter.updatedManualHint');
 
   return (
-    <div className={plainText || tabbed ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}>
+    <div
+      inert={saving}
+      aria-busy={saving}
+      className={plainText || tabbed ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}
+    >
       <div className="min-w-0 space-y-3">
         <header className="abs-paper min-w-0 p-3">
           {localTime ? <p className="mb-2 font-mono text-[11px] text-muted">{compare(localTime)}</p> : null}
@@ -1294,6 +1301,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           {tabbed ? preview : null}
           <div className="min-w-0 px-2" hidden={previewActive}>
             <CodeMirror
+              readOnly={saving}
               ref={editor}
               key={plainText ? 'plain' : editorMode}
               value={sourceActive ? sourceText : body}
@@ -1426,6 +1434,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                       </Popover.Close>
                     </div>
                     <textarea
+                      disabled={saving}
                       className="abs-textarea mt-2 min-h-[64px] font-mono text-[10px]"
                       value={message}
                       onChange={(event) => {
@@ -1491,6 +1500,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 type="button"
                 className="abs-btn abs-btn-primary text-[11px]"
                 disabled={offline}
+                disabled={saving}
                 onClick={() => void handleOverwrite()}
               >
                 {t('editor.conflict.overwrite')}
