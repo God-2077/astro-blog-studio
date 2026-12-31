@@ -332,11 +332,6 @@ export class LiveGateway implements GitHubGateway {
 
   async moveFile(input: FileMoveInput): Promise<CommitResult> {
     return this.call(async () => {
-      const current = await this.readFile(input.from);
-      if (current.sha !== input.sha) {
-        throw new AppError('CONFLICT', { detail: t('errors.live.remoteChangedMove') });
-      }
-
       const ref = await this.octokit.request('GET /repos/{owner}/{repo}/git/ref/heads/{branch}', {
         owner: this.owner,
         repo: this.name,
@@ -348,6 +343,31 @@ export class LiveGateway implements GitHubGateway {
         repo: this.name,
         commit_sha: headSha,
       });
+      const treeSha = headCommit.data.tree.sha;
+      if (!headSha || !treeSha || !input.sha) throw new AppError('CONFLICT');
+      // 同一提交的完整树才能证明目标不存在，截断或不完整时拒绝移动。
+      const { data } = await this.octokit.git.getTree({
+        owner: this.owner,
+        repo: this.name,
+        tree_sha: treeSha,
+        recursive: '1',
+      });
+      if (
+        data.sha !== treeSha ||
+        data.truncated !== false ||
+        !Array.isArray(data.tree) ||
+        data.tree.some(
+          (item) =>
+            !item.path ||
+            !item.type ||
+            !item.sha ||
+            item.path === input.to ||
+            (item.type !== 'tree' && input.to.startsWith(`${item.path}/`)),
+        ) ||
+        !data.tree.some((item) => item.path === input.from && item.type === 'blob' && item.sha === input.sha)
+      ) {
+        throw new AppError('CONFLICT', { detail: t('errors.live.remoteChangedMove') });
+      }
       const tree = await this.octokit.request('POST /repos/{owner}/{repo}/git/trees', {
         owner: this.owner,
         repo: this.name,
