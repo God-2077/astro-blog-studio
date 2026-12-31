@@ -42,18 +42,32 @@ export const markdownHighlightStyle = HighlightStyle.define([
   { tag: tags.invalid, color: 'var(--abs-danger)' },
 ]);
 
+// CodeMirror 先滚动内部文档和外层页面，再按当前顶栏实际边界补足被遮挡的部分。
+const keepCursorVisible = EditorView.scrollHandler.of((view) => {
+  requestAnimationFrame(() => {
+    if (!view.hasFocus || !view.dom.isConnected) return;
+    const bar = view.dom.closest('.abs-shell')?.querySelector('.abs-topbar');
+    const cursor = view.coordsAtPos(view.state.selection.main.head);
+    if (!bar || !cursor) return;
+    const top = bar.getBoundingClientRect().bottom + 8;
+    if (cursor.top < top) window.scrollBy(0, cursor.top - top);
+  });
+  return false;
+});
+
 /**
  * 稳定的扩展数组：Markdown 语言 + 软换行 + 自定义高亮。
  * 主题色通过 CSS 变量跟随 data-theme，不需要在切换主题时重建。
  */
 export const markdownEditorExtensions: Extension[] = [
   markdown(),
+  keepCursorVisible,
   EditorView.lineWrapping,
   syntaxHighlighting(markdownHighlightStyle),
 ];
 
 /** 非 .md/.mdx 文件：只保留软换行，不加载 Markdown 语言与语法高亮。 */
-export const plainTextEditorExtensions: Extension[] = [EditorView.lineWrapping];
+export const plainTextEditorExtensions: Extension[] = [EditorView.lineWrapping, keepCursorVisible];
 
 export function createEditorTheme(fontSize: number, dark: boolean): Extension {
   return EditorView.theme(
