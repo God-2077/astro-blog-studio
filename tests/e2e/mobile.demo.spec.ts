@@ -39,3 +39,21 @@ test('starts at the top and keeps jumps, invalid fields and the corrected save i
   await confirm.click();
   await expect(page.getByText('已提交 · 1 个提交')).toBeVisible();
 });
+
+test('wraps complete commit messages in both new post dialogs', async ({ page }) => {
+  await page.goto('/?demo=1');
+  for (const daybook of [false, true]) {
+    if (daybook) await page.getByRole('button', { name: '切换到 Daybook' }).click();
+    await page
+      .getByRole('button', { name: daybook ? '新建' : '新建文章', exact: true })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    if (daybook) await dialog.getByText('文章', { exact: true }).click();
+    await dialog.locator('input.abs-input').first().fill('MobileWritingExperience'.repeat(4));
+    const message = dialog.locator('code.text-sakura');
+    await expect.poll(() => message.evaluate((e) => e.textContent?.length)).toBeGreaterThan(90);
+    expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+  }
+});
