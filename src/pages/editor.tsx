@@ -1499,8 +1499,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               <button
                 type="button"
                 className="abs-btn abs-btn-primary text-[11px]"
-                disabled={offline}
-                disabled={saving}
+                disabled={offline || saving}
                 onClick={() => void handleOverwrite()}
               >
                 {t('editor.conflict.overwrite')}
