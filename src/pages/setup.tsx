@@ -313,7 +313,13 @@ export function SetupPage() {
                 />
               </>
             ) : null}
-            <Link to="/?demo=1" className="abs-btn abs-btn-ghost">
+            <Link
+              to="/?demo=1"
+              onClick={(event) => {
+                if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) window.scrollTo(0, 0);
+              }}
+              className="abs-btn abs-btn-ghost"
+            >
               <Sparkles aria-hidden className="size-3.5" />
               {t('setup.demo')}
             </Link>

@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test';
+
+test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+test('starts at the top and keeps jumps, invalid fields and the corrected save in view', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByRole('link', { name: '先看演示' });
+  await expect(demo).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await demo.click();
+  const note = page.getByText('便笺：Markdown 备忘单', { exact: true }).first();
+  await expect(note).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await note.click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('ABC');
+  const barBottom = await page.locator('.abs-topbar').evaluate((bar) => bar.getBoundingClientRect().bottom);
+  await expect
+    .poll(() => page.evaluate(() => window.getSelection()?.getRangeAt(0).getBoundingClientRect().top))
+    .toBeGreaterThan(barBottom);
+  const stamp = page.locator('.abs-stamp');
+  await stamp.click();
+  const message = page.getByLabel('提交消息', { exact: true });
+  await message.fill('test: preserve this message');
+  await page.keyboard.press('Escape');
+  const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
+  await title.fill('');
+  await stamp.click();
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+  await expect(message).toBeHidden();
+  await title.fill('修订备忘单');
+  await page.keyboard.press('Control+s');
+  await expect(message).toHaveValue('test: preserve this message');
+  const confirm = page.getByRole('button', { name: '确认盖章' });
+  await expect(confirm).toBeInViewport();
+  await confirm.click();
+  await expect(page.getByText('已提交 · 1 个提交')).toBeVisible();
+});
