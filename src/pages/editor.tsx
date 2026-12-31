@@ -469,7 +469,14 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       invalidAsEmpty: options.invalidAsEmpty,
     });
     if (Object.keys(errors).length) return { text: '', errors };
-    const raw = updateFrontmatterRaw(rawInner, patch);
+    let raw: string;
+    try {
+      raw = updateFrontmatterRaw(rawInner, patch);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error(message, { description: t('editor.editorMode.sourceTitle') });
+      return { text: '', errors: { $yaml: message } };
+    }
     return {
       text: composeDocument({
         meta,
@@ -487,7 +494,9 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     if (!pristine) {
       // Source mode is a whole-file buffer: invalid fields are written as empty
       // instead of blocking the switch and surfacing a form error.
-      text = buildText({ autoUpdatedAt: false, invalidAsEmpty: true }).text;
+      const result = buildText({ autoUpdatedAt: false, invalidAsEmpty: true });
+      if (result.errors.$yaml) return;
+      text = result.text;
       setFieldErrors({});
     }
     setSourceText(toEditingText(text));
@@ -676,6 +685,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const frontmatterSection = useRef<HTMLElement>(null);
 
   const reportInvalidFields = (errors: Record<string, string>): boolean => {
+    if (errors.$yaml) return true;
     const first = fields.find((field) => Object.hasOwn(errors, field.name));
     if (!first) return false;
     setFieldErrors(errors);
@@ -798,7 +808,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     }
     const { text, errors } = buildText();
     if (Object.keys(errors).length) {
-      setMoveError(t('editor.frontmatter.invalidError'));
+      setMoveError(errors.$yaml ?? t('editor.frontmatter.invalidError'));
       return;
     }
     movingRef.current = true;
