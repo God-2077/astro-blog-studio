@@ -12,6 +12,7 @@ import {
   type ContentSnapshot,
   type ContentTarget,
   MAX_CONTENT_FILE_CHARS,
+  metaFileOf,
 } from './model';
 
 export type SyncMode = 'full' | 'delta';
@@ -118,13 +119,21 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
     if (cancelled()) return result;
   }
 
+  // 部分读取失败时也会记录本次 treeSha，必须核对实际解密的文件。
+  const base = new Map<string, string>();
+  if (snapshot) {
+    for (const file of snapshot.files.values()) base.set(file.path, file.sha);
+  }
+  const delta = diffContent(base, input.targets);
   if (
-    mode === 'delta' &&
     snapshot &&
     !input.forceFull &&
     snapshot.meta.treeSha === input.treeSha &&
     snapshot.meta.files.length === input.targets.length &&
-    snapshot.files.size === snapshot.meta.files.length
+    snapshot.files.size === snapshot.meta.files.length &&
+    delta.unchanged === input.targets.length &&
+    delta.deleted.length === 0 &&
+    snapshot.meta.files.every((file) => base.get(file.path) === file.sha)
   ) {
     result.ok = true;
     result.mode = 'unchanged';
@@ -133,11 +142,6 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
     return result;
   }
 
-  const base = new Map<string, string>();
-  if (snapshot) {
-    for (const file of snapshot.files.values()) base.set(file.path, file.sha);
-  }
-  const delta = diffContent(base, input.targets);
   result.counts = { added: delta.added.length, modified: delta.modified.length, deleted: delta.deleted.length };
   result.unchanged = delta.unchanged;
 
@@ -179,11 +183,13 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
           return;
         }
 
-        const wanted = new Set(group.map((target) => target.path));
+        const wanted = new Map(group.map((target) => [target.path, target.sha]));
         const accepted: ContentFile[] = [];
         for (const file of files) {
-          if (!wanted.has(file.path)) continue;
-          if (!file.text || file.text.length > MAX_CONTENT_FILE_CHARS) continue;
+          if (!file.sha || wanted.get(file.path) !== file.sha) continue;
+          if (typeof file.text !== 'string' || file.text.length > MAX_CONTENT_FILE_CHARS) continue;
+          if ((file.text === '') !== (file.size === 0)) continue;
+          wanted.delete(file.path);
           accepted.push({ path: file.path, sha: file.sha, text: file.text, size: file.text.length });
         }
         skipped += group.length - accepted.length;
@@ -211,19 +217,15 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
   // not see in this listing) so the next diff still has their blob shas. The
   // decrypted record wins over meta because it is what the file row is bound to;
   // a failed fetch after a failed previous write must not persist a stale sha.
-  const targetByPath = new Map(input.targets.map((target) => [target.path, target]));
+  const targetPaths = new Set(input.targets.map((target) => target.path));
   const nextFiles = new Map<string, ContentMetaFile>();
   if (mode === 'delta' && snapshot) {
-    for (const metaFile of snapshot.meta.files) {
-      if (!targetByPath.has(metaFile.path) && !input.truncated) continue;
-      if (fetched.has(metaFile.path)) continue;
-      const cached = snapshot.files.get(metaFile.path);
-      nextFiles.set(metaFile.path, cached ? { path: cached.path, sha: cached.sha, chars: cached.text.length } : metaFile);
+    for (const cached of snapshot.files.values()) {
+      if (!targetPaths.has(cached.path) && !input.truncated) continue;
+      nextFiles.set(cached.path, metaFileOf(cached));
     }
   }
-  for (const file of fetched.values()) {
-    nextFiles.set(file.path, { path: file.path, sha: file.sha, chars: file.text.length });
-  }
+  for (const file of fetched.values()) nextFiles.set(file.path, metaFileOf(file));
 
   const meta = buildMeta(nextFiles.values(), input);
   noteWrite(await input.storage.saveMeta(meta));

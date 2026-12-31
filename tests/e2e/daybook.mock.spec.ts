@@ -48,7 +48,7 @@ function installGitHubMock(state: MockState) {
         if (!alias) continue;
         const path = expression.slice(expression.indexOf(':') + 1);
         const file = (files[daybookRepo] ?? []).find((entry) => entry.path === path);
-        repository[`f${alias[1]}`] = file ? { oid: file.sha, byteSize: file.text.length, text: file.text } : null;
+        repository[`f${alias[1]}`] = file ? { oid: file.sha, byteSize: Buffer.byteLength(file.text), text: file.text } : null;
       }
       await route.fulfill({ status: 200, headers: apiHeaders(), body: JSON.stringify({ data: { repository } }) });
       return;
@@ -89,7 +89,7 @@ function installGitHubMock(state: MockState) {
             path: file.path,
             type: 'blob',
             sha: file.sha,
-            size: file.text.length,
+            size: Buffer.byteLength(file.text),
           })),
           truncated: false,
         }),
@@ -109,7 +109,7 @@ function installGitHubMock(state: MockState) {
         body: JSON.stringify({
           type: 'file',
           encoding: 'base64',
-          size: file.text.length,
+          size: Buffer.byteLength(file.text),
           name: file.path.split('/').pop() ?? file.path,
           path: file.path,
           sha: file.sha,

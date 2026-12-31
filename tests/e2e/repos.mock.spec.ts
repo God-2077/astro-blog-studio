@@ -31,6 +31,7 @@ const files: Record<string, MockFile[]> = {
   // Root-level article plus folders: with rootDir '/' the tree must keep the
   // blog post that sits directly in the repository root.
   [repoRoot]: [
+    { path: 'empty.md', sha: 'blob-empty', text: '' },
     {
       path: 'abc.md',
       sha: 'blob-root',
@@ -106,7 +107,7 @@ function installGitHubMock(state: RepoMockState) {
         if (!alias) continue;
         const path = expression.slice(expression.indexOf(':') + 1);
         const file = repoFiles.find((entry) => entry.path === path);
-        repository[`f${alias[1]}`] = file ? { oid: file.sha, byteSize: file.text.length, text: file.text } : null;
+        repository[`f${alias[1]}`] = file ? { oid: file.sha, byteSize: Buffer.byteLength(file.text), text: file.text } : null;
       }
       await route.fulfill({
         status: 200,
@@ -145,7 +146,7 @@ function installGitHubMock(state: RepoMockState) {
         headers: apiHeaders(),
         body: JSON.stringify({
           sha: `tree-${name}`,
-          tree: repoFiles.map((file) => ({ path: file.path, type: 'blob', sha: file.sha, size: file.text.length })),
+          tree: repoFiles.map((file) => ({ path: file.path, type: 'blob', sha: file.sha, size: Buffer.byteLength(file.text) })),
           truncated: false,
         }),
       });
@@ -172,7 +173,7 @@ function installGitHubMock(state: RepoMockState) {
         body: JSON.stringify({
           type: 'file',
           encoding: 'base64',
-          size: file.text.length,
+          size: Buffer.byteLength(file.text),
           name: file.path.split('/').pop() ?? file.path,
           path: file.path,
           sha: file.sha,
@@ -741,13 +742,25 @@ test.describe('content root at the repository root (mocked GitHub)', () => {
 
     // The index card lists the root-level post next to its folders.
     const tree = page.locator('aside');
-    // The cache card in the same aside also reports "3 篇"; scope the count to the index card header.
+    // The cache card in the same aside also reports "4 篇"; scope the count to the index card header.
     const indexCard = tree.locator('.abs-paper').filter({ hasText: '索引卡' });
-    await expect(indexCard.getByText('3 篇')).toBeVisible({ timeout: 30_000 });
+    await expect(indexCard.getByText('4 篇')).toBeVisible({ timeout: 30_000 });
     await expect(tree.getByRole('button', { name: 'abc.md', exact: true })).toBeVisible();
     await expect(tree.getByRole('button', { name: /^notes/ })).toBeVisible();
     await expect(tree.getByRole('button', { name: /^src/ })).toBeVisible();
     await expect(page.locator('main').getByText('根目录笔记')).toBeVisible({ timeout: 30_000 });
+
+    // 空文件必须出现在工作台摘要中，重新检查不再读取正文。
+    const empty = page.locator('main').getByText('empty', { exact: true });
+    await expect(empty).toBeVisible();
+    expect(state.graphqlCalls.get(repoRoot)).toBe(1);
+    await page.locator('main').getByRole('button', { name: '检查更新', exact: true }).click();
+    await expect(page.getByText('已是最新', { exact: true }).first()).toBeVisible();
+    expect(state.graphqlCalls.get(repoRoot)).toBe(1);
+    await empty.click();
+    await expect(page).toHaveURL(/#\/edit\?path=empty\.md/);
+    await expect(page.locator('.cm-content')).toBeVisible();
+    await expect(page.locator('.cm-content')).toHaveText('');
 
     // The post opens in the editor with its own content.
     await tree.getByRole('button', { name: 'abc.md', exact: true }).click();

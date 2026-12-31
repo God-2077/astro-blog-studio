@@ -320,3 +320,81 @@ describe('syncContent', () => {
     expect(storage.meta).toBeNull();
   });
 });
+
+describe('cache reconciliation', () => {
+  it('indexes an empty file, then updates, empties and deletes it without redundant reads', async () => {
+    const path = '空.md';
+    const seed = new Map([[path, { text: '', sha: 'empty' }]]);
+    const { input, storage, reader } = makeHarness(seed);
+    for (const [index, text] of ['', '正文', ''].entries()) {
+      const sha = text ? 'full' : 'empty';
+      seed.set(path, { text, sha });
+      const next = { ...input, targets: targetsOf(seed), treeSha: `tree-${index}` };
+      const result = await syncContent(next);
+      expect(result).toMatchObject({ mode: index === 0 ? 'full' : 'delta', ok: true, skipped: 0 });
+      expect(storage.files.get(path)).toEqual({ path, text, sha, size: text.length });
+      expect(storage.meta?.files).toEqual([{ path, sha, chars: text.length }]);
+      expect((await syncContent(next)).mode).toBe('unchanged');
+      expect(reader.calls).toHaveLength(index + 1);
+    }
+    await syncContent({ ...input, targets: [], treeSha: 'deleted' });
+    expect(storage.files.size).toBe(0);
+    expect(storage.meta?.files).toEqual([]);
+    expect(reader.calls).toHaveLength(3);
+  });
+
+  it.each(['absent', 'failed', 'wrong sha'])('retries a modified file after %s on the same tree', async (failure) => {
+    const seed = makeSeed(2);
+    const { input, storage, reader } = makeHarness(seed);
+    await syncContent(input);
+    const path = 'src/content/blog/post/p000.md';
+    const old = storage.files.get(path);
+    seed.set(path, { text: '', sha: 'new' });
+    const next = { ...input, targets: targetsOf(seed), treeSha: 'tree-next' };
+    if (failure === 'failed') reader.failPaths.add(path);
+    if (failure === 'absent') reader.absentPaths.add(path);
+    if (failure === 'wrong sha') seed.set(path, { text: 'other', sha: 'other' });
+    const partial = await syncContent(next);
+    expect(partial.failedBatches + partial.skipped).toBe(1);
+    expect(storage.files.get(path)).toEqual(old);
+    reader.failPaths.clear();
+    reader.absentPaths.clear();
+    seed.set(path, { text: '', sha: 'new' });
+    const retry = await syncContent(next);
+    expect(retry.mode).toBe('delta');
+    expect(reader.calls.slice(1)).toEqual([[path], [path]]);
+    expect(storage.files.get(path)).toMatchObject({ text: '', sha: 'new' });
+    expect((await syncContent(next)).mode).toBe('unchanged');
+  });
+
+  it('repairs equal-count path changes, partial reads and stale decrypted rows', async () => {
+    const seed = makeSeed(3);
+    const { storage, input, reader } = makeHarness(seed);
+    await syncContent(input);
+    const removed = 'src/content/blog/post/p000.md';
+    const changed = 'src/content/blog/post/p001.md';
+    seed.delete(removed);
+    seed.set('added.md', { text: '', sha: 'empty' });
+    seed.set(changed, { text: 'changed', sha: 'next' });
+    const next = { ...input, targets: targetsOf(seed) };
+    reader.absentPaths.add(changed);
+    expect((await syncContent(next)).skipped).toBe(1);
+    expect(storage.files.has(removed)).toBe(false);
+    expect(storage.files.get('added.md')?.text).toBe('');
+    reader.absentPaths.clear();
+    expect((await syncContent(next)).mode).toBe('delta');
+    expect(reader.calls.at(-1)).toEqual([changed]);
+    storage.files.set(changed, { path: changed, sha: 'old', text: 'old', size: 3 });
+    expect((await syncContent(next)).mode).toBe('delta');
+    expect(storage.files.get(changed)?.sha).toBe('next');
+
+    // 内存里已有正确正文，但上次元数据写入失败，修复索引不应重读正文。
+    const meta = storage.meta;
+    if (!meta) throw new Error('Missing metadata');
+    meta.files = meta.files.filter((file) => file.path !== changed);
+    const calls = reader.calls.length;
+    expect((await syncContent(next)).meta?.files).toHaveLength(3);
+    expect((await syncContent(next)).mode).toBe('unchanged');
+    expect(reader.calls).toHaveLength(calls);
+  });
+});

@@ -52,6 +52,17 @@ afterEach(() => {
 });
 
 describe('content storage (live)', () => {
+  it('restores a zero-byte article and its SHA from encrypted storage after a reload', async () => {
+    const storage = createContentStorage(repoKey, 'live');
+    const file = makeFile('src/空.md', 'empty', '');
+    expect(await storage.saveFiles([file])).toBe('saved');
+    expect(await storage.saveMeta(makeMeta(file))).toBe('saved');
+    dropContentMemory();
+    const snapshot = await storage.load();
+    expect(snapshot?.files.get(file.path)).toEqual(file);
+    expect(snapshot?.meta.files).toEqual([{ path: file.path, sha: file.sha, chars: 0 }]);
+  });
+
   it('round-trips encrypted articles and never writes plaintext to IndexedDB', async () => {
     const storage = createContentStorage(repoKey, 'live');
     const file = makeFile();
