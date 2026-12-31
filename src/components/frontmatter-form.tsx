@@ -161,6 +161,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
               <span>{label}</span>
               <div className="flex items-center gap-1.5">
                 <input
+                  aria-invalid={error ? true : undefined}
                   className="abs-input min-w-0 flex-1 font-mono text-[11px]"
                   value={text}
                   onChange={(event) => onChange(field.name, event.target.value)}
@@ -209,6 +210,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
                     )}
                   >
                     <input
+                      aria-invalid={error ? true : undefined}
                       type="checkbox"
                       className="size-3 accent-[var(--abs-sakura)]"
                       checked={selected.includes(option)}
@@ -228,6 +230,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
           return (
             <Field key={field.name} label={label} hint={hint} className={cn(fullWidth && 'sm:col-span-2')}>
               <select
+                aria-invalid={error ? true : undefined}
                 className="abs-select text-[11px]"
                 value={text}
                 onChange={(event) => onChange(field.name, event.target.value)}
@@ -250,6 +253,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
           <Field key={field.name} label={label} hint={hint} className={cn(fullWidth && 'sm:col-span-2')}>
             {isEnumFieldType(field.type) ? (
               <input
+                aria-invalid={error ? true : undefined}
                 className="abs-input font-mono text-[11px]"
                 value={text}
                 onChange={(event) => onChange(field.name, event.target.value)}
@@ -258,6 +262,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
               />
             ) : field.type === 'number' ? (
               <input
+                aria-invalid={error ? true : undefined}
                 className="abs-input"
                 type="number"
                 step="any"
@@ -266,6 +271,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
               />
             ) : field.type === 'list' ? (
               <input
+                aria-invalid={error ? true : undefined}
                 className="abs-input font-mono text-[11px]"
                 value={text}
                 onChange={(event) => onChange(field.name, event.target.value)}
@@ -276,6 +282,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
               />
             ) : field.type === 'text' ? (
               <textarea
+                aria-invalid={error ? true : undefined}
                 className="abs-textarea min-h-[64px] text-[12px]"
                 rows={2}
                 value={text}
@@ -283,6 +290,7 @@ export function FrontmatterForm({ fields, values, errors, timezone, onChange }: 
               />
             ) : (
               <input
+                aria-invalid={error ? true : undefined}
                 className="abs-input"
                 type={field.name === 'password' ? 'password' : 'text'}
                 value={text}

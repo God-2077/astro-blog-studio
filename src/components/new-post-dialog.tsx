@@ -227,7 +227,7 @@ export function NewPostDialog({
             <p className="mt-1 break-all font-mono text-[11px] text-ink">{path || '…'}</p>
             <p className="mt-2 text-[10px] text-muted">
               {t('shell.newPost.commitMessage')}
-              <code className="font-mono text-[10px] text-sakura">{message}</code>
+              <code className="font-mono text-[10px] text-sakura [overflow-wrap:anywhere]">{message}</code>
             </p>
           </div>
 

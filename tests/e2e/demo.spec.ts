@@ -1093,7 +1093,8 @@ test.describe('demo mode', () => {
       await page.emulateMedia({ colorScheme });
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme === 'dark' ? 'night' : 'day');
       await page.locator('.abs-stamp').click();
-      await page.getByRole('button', { name: '确认盖章' }).click();
+      await expect(page.getByRole('button', { name: '确认盖章' })).toHaveCount(0);
+      await expect(page.locator('section.abs-paper [aria-invalid="true"]').first()).toBeFocused();
       await expect(page.getByText('有必填字段为空或格式不正确。')).toBeVisible();
       const error = await tokenContrast(page, 'error');
       expect(error.length).toBeGreaterThanOrEqual(2);

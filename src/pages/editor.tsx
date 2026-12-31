@@ -673,14 +673,31 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     }
   };
 
+  const frontmatterSection = useRef<HTMLElement>(null);
+
+  const reportInvalidFields = (errors: Record<string, string>): boolean => {
+    const first = fields.find((field) => Object.hasOwn(errors, field.name));
+    if (!first) return false;
+    setFieldErrors(errors);
+    setPreviewTab(false);
+    setSaveOpen(false);
+    focusConfirm.current = false;
+    toast.error(`${t('editor.frontmatter.invalidError')} · ${first.name}`, {
+      description: t('editor.frontmatter.invalidDescription'),
+    });
+    // 等待行内错误渲染后再定位，避免布局变化把输入框移出视口。
+    requestAnimationFrame(() => {
+      const control = frontmatterSection.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      control?.focus({ preventScroll: true });
+      control?.scrollIntoView({ block: 'center' });
+    });
+    return true;
+  };
+
   const performSave = async (overrideSha?: string): Promise<void> => {
     if (!path || offline) return;
     const { text, errors } = buildText();
-    if (Object.keys(errors).length) {
-      setFieldErrors(errors);
-      toast.error(t('editor.frontmatter.invalidError'), { description: t('editor.frontmatter.invalidDescription') });
-      return;
-    }
+    if (reportInvalidFields(errors)) return;
     setSaving(true);
     setStamping(true);
     window.setTimeout(() => setStamping(false), 900);
@@ -711,18 +728,17 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   };
 
   const handleSave = (): void => {
-    if (settings.commit.confirmBeforeCommit) setSaveOpen(true);
-    else void performSave();
+    if (!settings.commit.confirmBeforeCommit) void performSave();
+    else if (!reportInvalidFields(buildText().errors)) {
+      if (focusConfirm.current) stamp.current?.scrollIntoView({ block: 'nearest' });
+      setSaveOpen(true);
+    }
   };
 
   const handleOverwrite = async (): Promise<void> => {
     if (!path || isNew) return;
     const { text, errors } = buildText();
-    if (Object.keys(errors).length) {
-      setFieldErrors(errors);
-      toast.error(t('editor.frontmatter.invalidError'));
-      return;
-    }
+    if (reportInvalidFields(errors)) return;
     try {
       const latest = await gateway.readFile(path);
       const result = await gateway.writeFile({
@@ -1150,7 +1166,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         ) : null}
 
         {sourceActive || previewActive || fields.length === 0 ? null : (
-          <section className="abs-paper relative p-3.5">
+          <section ref={frontmatterSection} className="abs-paper relative p-3.5">
             <span className="abs-tape" aria-hidden />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">frontmatter</span>
@@ -1365,7 +1381,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                     className="abs-stamp"
                     data-stamping={stamping ? 'true' : 'false'}
                     onClick={(event) => {
-                      if (!settings.commit.confirmBeforeCommit) {
+                      if (!saveOpen) {
                         event.preventDefault();
                         handleSave();
                       }

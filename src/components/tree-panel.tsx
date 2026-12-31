@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { confirmAction } from '@/components/confirm-toast';
 import { FileCardIcon, FolderCardIcon } from '@/components/paper-icons';
@@ -29,6 +29,7 @@ function initialCollapsed(nodes: TreeNode[], depth = 0): Set<string> {
 }
 
 interface TreePanelProps {
+  drawerClose?: ReactNode;
   model: TreeModel | null;
   activePath: string | null;
   isLoading: boolean;
@@ -39,7 +40,16 @@ interface TreePanelProps {
   onRefresh: () => void;
 }
 
-export function TreePanel({ model, activePath, isLoading, refreshing, error, onRetry, onRefresh }: TreePanelProps) {
+export function TreePanel({
+  drawerClose,
+  model,
+  activePath,
+  isLoading,
+  refreshing,
+  error,
+  onRetry,
+  onRefresh,
+}: TreePanelProps) {
   const t = useT();
   const navigate = useNavigate();
   const setSidebarOpen = useUi((state) => state.setSidebarOpen);
@@ -57,6 +67,8 @@ export function TreePanel({ model, activePath, isLoading, refreshing, error, onR
 
   const openFile = async (path: string): Promise<void> => {
     if (path !== activePath && useEditorGuard.getState().dirty) {
+      // 先释放模态抽屉，确保外部的离开确认可操作。
+      setSidebarOpen(false);
       const leave = await confirmAction(t('shell.leave.title'), {
         confirmLabel: t('shell.leave.confirm'),
         cancelLabel: t('shell.leave.cancel'),
@@ -138,13 +150,14 @@ export function TreePanel({ model, activePath, isLoading, refreshing, error, onR
         >
           <RefreshCw aria-hidden className={cn('size-3', refreshing && 'animate-spin')} />
         </button>
+        {drawerClose}
       </div>
 
       <div className="p-2.5">
         <label className="relative block">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
           <input
-            id="tree-search"
+            id={drawerClose ? 'drawer-search' : 'tree-search'}
             className="abs-input h-8 pl-8 text-[11.5px]"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -154,7 +167,7 @@ export function TreePanel({ model, activePath, isLoading, refreshing, error, onR
         </label>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 pb-2">
         {isLoading ? (
           <div className="p-2">
             <SkeletonList rows={6} />

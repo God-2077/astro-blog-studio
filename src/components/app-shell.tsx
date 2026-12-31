@@ -1,5 +1,6 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { Github, LockKeyhole, Menu, Plus, RefreshCw, Settings, Sparkles, X } from 'lucide-react';
-import { type MouseEvent, useEffect } from 'react';
+import { type MouseEvent, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { confirmAction } from '@/components/confirm-toast';
@@ -33,6 +34,8 @@ export function AppShell() {
   const { tree, model, fromCache } = useTreeModel();
   const navigate = useNavigate();
   const location = useLocation();
+  const sidebarTrigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const sidebarOpen = useUi((state) => state.sidebarOpen);
   const setSidebarOpen = useUi((state) => state.setSidebarOpen);
   const rate = useRateLimit();
@@ -101,11 +104,23 @@ export function AppShell() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (window.innerWidth < 1024) setSidebarOpen(true);
-        window.setTimeout(() => document.getElementById('tree-search')?.focus(), 60);
+        window.setTimeout(
+          () => document.getElementById(window.innerWidth < 1024 ? 'drawer-search' : 'tree-search')?.focus(),
+          60,
+        );
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
+  }, [setSidebarOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
   }, [setSidebarOpen]);
 
   const handleLock = async (): Promise<void> => {
@@ -122,6 +137,8 @@ export function AppShell() {
       <header className="abs-topbar" data-drafts={inDrafts || undefined}>
         <button
           type="button"
+          ref={sidebarTrigger}
+          aria-haspopup="dialog"
           className="abs-icon-btn lg:hidden"
           onClick={() => setSidebarOpen(!sidebarOpen)}
           aria-label={sidebarOpen ? t('shell.nav.toggleSidebar.close') : t('shell.nav.toggleSidebar.open')}
@@ -275,16 +292,28 @@ export function AppShell() {
         </a>
       </footer>
 
-      {sidebarOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-[var(--abs-overlay)] backdrop-blur-[2px]"
-            aria-label={t('shell.nav.closeSidebar')}
-            onClick={() => setSidebarOpen(false)}
-          />
-          <div className="absolute inset-y-0 left-0 w-[min(86vw,320px)] p-3">
+      <Dialog.Root open={sidebarOpen} onOpenChange={setSidebarOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--abs-overlay)] backdrop-blur-[2px]" />
+          <Dialog.Content
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              closeButton.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              sidebarTrigger.current?.focus({ preventScroll: true });
+            }}
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-40 w-[min(86vw,320px)] p-3"
+          >
+            <Dialog.Title className="sr-only">{t('shell.tree.title')}</Dialog.Title>
             <TreePanel
+              drawerClose={
+                <Dialog.Close ref={closeButton} className="abs-icon-btn size-7" aria-label={t('shell.nav.closeSidebar')}>
+                  <X aria-hidden className="size-4" />
+                </Dialog.Close>
+              }
               model={model}
               activePath={activePath}
               isLoading={tree.isLoading || (fromCache && !model)}
@@ -293,9 +322,9 @@ export function AppShell() {
               onRetry={retryTree}
               onRefresh={() => void checkNow()}
             />
-          </div>
-        </div>
-      ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
