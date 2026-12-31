@@ -140,6 +140,13 @@ Markdown 源码语法色是一组**角色别名**，底层继续沿用上面的�
 - **确认不使用 `window.confirm` / `alert`**：普通确认统一走 `confirmAction`（`components/confirm-toast.tsx`）；保存这类需要展示提交消息的操作使用编辑器内的提交消息 Popover；移动在移动 Dialog 内直接提交，不做二次确认，按钮进入进行中态并用 toast 报结果。`confirmAction` 用自定义 sonner toast 呈现「说明 + 取消 / 确认」，返回 `Promise<boolean>`，确认按钮用 `.abs-btn`（破坏性操作用 `.abs-btn-danger` 红色描边，实心樱粉仍只给「新建文章」）；不自动消失，默认焦点在「取消」，Esc 等价取消，滑动关闭/被新确认顶掉都按取消收口，调用方的 `await` 不会悬挂。确认后的异步动作由调用方继续 `await`，并对慢操作给按钮忙碌态与结果 toast。
 - **PWA 更新提示**：`PwaUpdate` 挂在 App 根部（`virtual:pwa-register/react`）。新版本进入 waiting 时用 Radix `AlertDialog` 弹「网站有新版本」，按钮「稍后」（`.abs-btn-ghost`）/「立即刷新」（默认 `.abs-btn`，**不用**实心樱粉——实心樱粉仍只属于「新建文章」）。点过「稍后」后顶栏出现带樱粉圆点的 `.abs-icon-btn`，可再次唤起弹窗；编辑器脏状态时弹窗内多一行 danger 提示，刷新时沿用现有 `beforeunload` 兜底。只有用户点「立即刷新」才整页 reload，**不自动刷新**。`pnpm dev` 不注册 Service Worker，PWA 只在构建产物里可见。浏览器标签图标与 `apple-touch-icon` 统一使用 `public/apple-touch-icon.png`。
 
+
+### 文件恢复和提交保护
+
+- 远端文件不存在时，点击「在此路径新建」会先检查本地草稿与自动备份。确认恢复后以较新的内容起草，保留编辑模式，盖章时才创建远端文件。
+- 盖章期间编辑区暂时锁定。移动前校验同一提交的源文件版本和目标路径，文件树不完整或目标已存在时停止移动。
+- 检查更新后重新打开文件会读取变更，正在编辑的内容保留原有基准版本。设置和导入只接受浏览器支持的时区，旧配置中的无效时区回退为 Asia/Shanghai。
+
 ## 动效
 
 - 只用于状态变化：抽屉滑入、弹层出现、印章按下 0.9s、保存时轻微旋转。
