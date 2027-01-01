@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type BackupSnapshot, type UseEditorBackupOptions, useEditorBackup } from '@/hooks/use-editor-backup';
 import { flushActiveBackup } from '@/lib/backup/flush';
 import type { BackupRecord } from '@/lib/backup/model';
-import { clearAllBackups, readBackup, writeBackup } from '@/lib/backup/store';
+import { clearAllBackups, listBackups, readBackup, writeBackup } from '@/lib/backup/store';
 
 const REPO_KEY = 'demo:God-2077/astro-blog-content@main';
 const PATH = 'src/content/blog/note/便笺.md';
@@ -132,7 +132,7 @@ describe('useEditorBackup', () => {
     });
   });
 
-  it('never overwrites a pending recovery prompt, and stays paused after defer', async () => {
+  it('keeps deferred content while saving new edits separately', async () => {
     await writeBackup(makeRecord());
     const { rerender } = render(<Probe options={baseOptions} />);
     await waitFor(() => expect(screen.getByTestId('candidate').textContent).toBe(PATH));
@@ -148,21 +148,18 @@ describe('useEditorBackup', () => {
 
     rerender(<Probe options={{ ...baseOptions, snapshot: makeSnapshot('---\ntitle: SECOND\n---\n\nsecond\n') }} />);
     await new Promise((resolve) => setTimeout(resolve, 80));
-    await waitForStored((record) => {
-      expect(record?.text).toContain('OLD');
-    });
+    expect((await listBackups()).map((row) => row.text)).toEqual([
+      expect.stringContaining('SECOND'),
+      expect.stringContaining('OLD'),
+    ]);
   });
 
-  it('deletes the record when the file is saved', async () => {
+  it('does not delete a candidate the user never restored', async () => {
     await writeBackup(makeRecord());
     render(<Probe options={baseOptions} />);
     await waitFor(() => expect(screen.getByTestId('candidate').textContent).toBe(PATH));
-
     fireEvent.click(screen.getByRole('button', { name: 'mark-saved' }));
-    await waitForStored((record) => {
-      expect(record).toBeNull();
-    });
-    await waitFor(() => expect(screen.getByTestId('candidate').textContent).toBe(''));
+    expect(await readBackup(REPO_KEY, PATH)).toMatchObject({ path: PATH });
   });
 
   it('flushes the latest snapshot on unmount', async () => {

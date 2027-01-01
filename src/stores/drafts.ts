@@ -1,10 +1,9 @@
 import { create } from 'zustand';
-import { listBackups, removeBackup } from '@/lib/backup/store';
-import { type DraftBoxItem, mergeDraftBox } from '@/lib/drafts/box';
+import { listBackups } from '@/lib/backup/store';
+import { type DraftBoxItem, draftKey, mergeDraftBox, removeItem } from '@/lib/drafts/box';
 import type { DraftRecord } from '@/lib/drafts/model';
-import { listDrafts, removeDraft } from '@/lib/drafts/store';
+import { listDrafts } from '@/lib/drafts/store';
 import { t } from '@/lib/i18n';
-import { normalizeRepoPath } from '@/lib/paths/paths';
 
 export type DraftsStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -15,12 +14,9 @@ interface DraftsState {
   error: string | null;
   /** Read explicit drafts plus autosave backups for one repository/branch. */
   load: (repoKey: string) => Promise<void>;
-  /** Remove every local copy (explicit draft and autosave backup) for a path. */
-  remove: (repoKey: string, path: string) => Promise<void>;
+  remove: (item: DraftBoxItem) => Promise<void>;
   /** Reflect a draft saved by the editor without re-reading IndexedDB. */
   remember: (draft: DraftRecord) => void;
-  /** Drop one row after it was committed, moved or deleted. */
-  forget: (repoKey: string, path: string) => void;
   reset: () => void;
 }
 
@@ -50,36 +46,24 @@ export const useDrafts = create<DraftsState>()((set) => ({
     }
   },
 
-  remove: async (repoKey, path) => {
-    await Promise.all([removeDraft(repoKey, path), removeBackup(repoKey, path)]);
-    set((state) => ({
-      items: state.items.filter(
-        (record) => !(record.repoKey === repoKey && normalizeRepoPath(record.path) === normalizeRepoPath(path)),
-      ),
-    }));
+  remove: async (item) => {
+    if (!(await removeItem(item))) throw new Error(t('dashboard.drafts.removeFailedDescription'));
+    set((state) => ({ items: state.items.filter((row) => row !== item) }));
   },
 
   remember: (draft) => {
     set((state) => {
       if (state.repoKey && state.repoKey !== draft.repoKey) return state;
       const others = state.items.filter(
-        (record) => !(record.repoKey === draft.repoKey && normalizeRepoPath(record.path) === normalizeRepoPath(draft.path)),
+        (record) => !(record.repoKey === draft.repoKey && draftKey(record) === draftKey(draft)),
       );
       return {
         repoKey: state.repoKey ?? draft.repoKey,
         status: 'ready',
         error: null,
-        items: sortItems([...others, { ...draft, origin: 'draft' }]),
+        items: sortItems([...others, { ...draft, explicit: draft, origin: 'draft' }]),
       };
     });
-  },
-
-  forget: (repoKey, path) => {
-    set((state) => ({
-      items: state.items.filter(
-        (record) => !(record.repoKey === repoKey && normalizeRepoPath(record.path) === normalizeRepoPath(path)),
-      ),
-    }));
   },
 
   reset: () => {

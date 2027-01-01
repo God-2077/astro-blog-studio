@@ -132,6 +132,7 @@ const editor: EditorMessages = {
     formTitle: 'frontmatter フィールドに沿って編集',
     source: 'ソースファイル',
     sourceTitle: 'ファイル全体（frontmatter を含む）を直接編集し、保存時にそのまま書き戻します',
+    bodyLabel: '本文',
     sourceSheetLabel: 'source · ファイル全体',
     plainSheetLabel: 'plain · プレーンテキスト',
   },

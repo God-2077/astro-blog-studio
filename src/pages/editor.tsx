@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import * as AlarmDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Popover from '@radix-ui/react-popover';
@@ -27,8 +28,9 @@ import {
 } from '@/lib/backup/model';
 import { readBackup } from '@/lib/backup/store';
 import { daybookFieldsForPath } from '@/lib/daybook/model';
-import { type DraftRecord, draftFromBackup, draftToBackup, recoverMissingDraft } from '@/lib/drafts/model';
-import { readDraft, removeDraft, writeDraft } from '@/lib/drafts/store';
+import { type DraftBoxItem, loadBox, removeItem, sessionToken } from '@/lib/drafts/box';
+import { type DraftRecord, draftToBackup, recoverMissingDraft } from '@/lib/drafts/model';
+import { readDraft, removeDraftVersion, writeDraft } from '@/lib/drafts/store';
 import {
   buildFrontmatterPatch,
   buildNewPostDocument,
@@ -40,6 +42,7 @@ import {
 import { useGateway } from '@/lib/gateway/context';
 import { isConnectionError, mapError } from '@/lib/github/errors';
 import { MoveConflict } from '@/lib/github/move';
+import { MAX_FILE_BYTES } from '@/lib/github/size';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
 import {
   composeDocument,
@@ -198,7 +201,11 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   /** The draft box record chosen in the dashboard; consumed once by the load effect. */
   const openedDraftRef = useRef<DraftRecord | null>(null);
   /** This session's content came from the draft box, so committing retires it. */
-  const draftLoadedRef = useRef(false);
+  const selected = useRef<DraftBoxItem | null>(null);
+  const explicit = useRef<DraftRecord | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [requestedSession] = useState(() => params.get('session'));
+  const [unmodifiedRestore, setUnmodifiedRestore] = useState(false);
   const effectiveDirty = dirty && !draftSaved;
 
   useEffect(() => {
@@ -255,8 +262,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       setEditorMode(restored.mode);
       setDirty(true);
       setPristine(false);
+      setUnmodifiedRestore(true);
       setDraftSavedAt(openedDraft.savedAt);
-      draftLoadedRef.current = true;
     }
   }, [isNew, pendingDraft, file.data, path, fields, draftReady, plainText]);
 
@@ -323,16 +330,14 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   useEffect(() => {
     if (!draftRequested || !path) return;
     let cancelled = false;
-    void Promise.all([readDraft(repoKey, path), readBackup(repoKey, path).catch(() => null)]).then(([record, backup]) => {
+    void loadBox(repoKey, true, path).then((items) => {
       if (cancelled) return;
-      // Edits made after opening a draft live in the autosave backup; when
-      // that copy is newer — or the only copy — restore it instead of
-      // silently losing the latest work.
-      const chosen =
-        backup && backup.isNew === isNew && (!record || record.isNew !== isNew || backup.savedAt > record.savedAt)
-          ? draftFromBackup(backup)
-          : record;
+      const chosen = items.find(
+        (row) =>
+          row.path === path && row.isNew === isNew && (requestedSession === null || sessionToken(row) === requestedSession),
+      );
       if (chosen && chosen.isNew === isNew && normalizeRepoPath(chosen.path) === normalizeRepoPath(path)) {
+        selected.current = chosen;
         openedDraftRef.current = chosen;
         setDraftSavedAt(chosen.savedAt);
         if (chosen.isNew) {
@@ -347,10 +352,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     return () => {
       cancelled = true;
     };
-  }, [draftRequested, path, repoKey, isNew]);
+  }, [draftRequested, path, repoKey, isNew, requestedSession]);
 
   const backupSnapshot = useMemo<BackupSnapshot | null>(() => {
-    if (!backupEnabled || !path || !dirty || saving || draftLost) return null;
+    if (!backupEnabled || !path || !dirty || draftLost) return null;
     const snapshotMode = sourceActive ? 'source' : 'form';
     return {
       path,
@@ -374,7 +379,6 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     backupEnabled,
     path,
     dirty,
-    saving,
     draftLost,
     isNew,
     loadedSha,
@@ -399,7 +403,20 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     // Opening a draft is an explicit choice; a crash backup must not cover it.
     skipPrompt: (isNew && pendingDraft?.path === path) || draftRequested,
     snapshot: backupSnapshot,
+    unmodifiedRestore,
   });
+
+  useEffect(() => {
+    if (isNew && pendingDraft?.path === path && draftReady) usePendingPost.setState({ sessionId: backup.sessionId });
+  }, [isNew, pendingDraft, path, draftReady, backup.sessionId]);
+
+  // 从草稿箱进入后，刷新应指向本次编辑已持久化的副本，不能重新打开旧版本。
+  useEffect(() => {
+    if (!draftRequested || (!draftSaved && backup.status !== 'saved') || params.get('session') === backup.sessionId) return;
+    const next = new URLSearchParams(params);
+    next.set('session', backup.sessionId);
+    setParams(next, { replace: true });
+  }, [draftRequested, draftSaved, backup.status, backup.sessionId, params, setParams]);
 
   const backupFailureNotified = useRef(false);
   useEffect(() => {
@@ -418,6 +435,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const isTrue = (name: string): boolean => (sourceActive ? frontmatterData[name] === true : form[name] === true);
 
   const markDirty = (): void => {
+    setUnmodifiedRestore(false);
     setDirty(true);
     setDraftSaved(false);
     setPristine(false);
@@ -521,6 +539,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   };
 
   const handleRestoreBackup = (record: BackupRecord): void => {
+    setUnmodifiedRestore(true);
     setDraftSaved(false);
     if (record.isNew) {
       const pendingSourceText = plainText
@@ -559,13 +578,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   };
 
   const handleDiscardBackup = async (): Promise<void> => {
-    const targetPath = backup.candidate?.path ?? path;
-    await backup.discard();
-    if (targetPath) await useDrafts.getState().remove(repoKey, targetPath);
-    setDraftSavedAt(null);
-    setDraftSaved(false);
-    draftLoadedRef.current = false;
-    openedDraftRef.current = null;
+    if (!(await backup.discard())) {
+      toast.error(t('dashboard.drafts.removeFailedTitle'));
+      return;
+    }
     toast.success(t('editor.backup.discarded'));
   };
 
@@ -576,10 +592,11 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   /** After a commit/move/delete the explicit local draft is obsolete. */
   const clearLocalDraft = async (): Promise<void> => {
     if (!path) return;
-    await removeDraft(repoKey, path);
-    useDrafts.getState().forget(repoKey, path);
+    if (explicit.current) await removeDraftVersion(explicit.current).catch(() => false);
+    if (selected.current) await removeItem(selected.current).catch(() => false);
+    explicit.current = null;
+    selected.current = null;
     setDraftSavedAt(null);
-    draftLoadedRef.current = false;
   };
 
   const handleSaveDraft = async (): Promise<void> => {
@@ -598,6 +615,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         originalData,
       });
       const record: DraftRecord = {
+        sessionId: backup.sessionId,
         version: 1,
         repoKey,
         path,
@@ -612,9 +630,11 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       };
       const result = await writeDraft(record);
       if (result === 'saved') {
+        if (selected.current && (await removeItem(selected.current).catch(() => false))) selected.current = null;
+        explicit.current = record;
         setDraftSavedAt(record.savedAt);
         setDraftSaved(true);
-        draftLoadedRef.current = true;
+
         useDrafts.getState().remember(record);
         toast.success(t('editor.draft.savedTitle'), {
           description: mode === 'demo' ? t('editor.draft.savedDemoDescription') : t('editor.draft.savedLiveDescription'),
@@ -659,7 +679,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     setConflictOpen(false);
     setFieldErrors({});
     await backup.markSaved();
-    if (wasNew || draftLoadedRef.current) await clearLocalDraft();
+    await clearLocalDraft();
     if (result.contentSha) setLoadedSha(result.contentSha);
     if (path) {
       queryClient.setQueryData(['file', key, path], {
@@ -708,14 +728,25 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     return true;
   };
 
+  const prepareWrite = async (text: string) => {
+    if (new TextEncoder().encode(text).byteLength > MAX_FILE_BYTES) {
+      const message = t('errors.live.fileTooLarge', { count: MAX_FILE_BYTES });
+      if (moveOpen) setMoveError(message);
+      else toast.error(message);
+      return false;
+    }
+    return backup.checkpoint();
+  };
+
   const performSave = async (overrideSha?: string): Promise<void> => {
-    if (!path || offline || saving) return;
+    if (!path || offline || saving || draftSaving || moving) return;
     const { text, errors } = buildText();
     if (reportInvalidFields(errors)) return;
     setSaving(true);
     setStamping(true);
     window.setTimeout(() => setStamping(false), 900);
     try {
+      if (!(await prepareWrite(text))) return;
       const result = await gateway.writeFile({
         path,
         text,
@@ -755,6 +786,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     if (reportInvalidFields(errors)) return;
     setSaving(true);
     try {
+      if (!(await prepareWrite(text))) return;
       const latest = await gateway.readFile(path);
       const result = await gateway.writeFile({
         path,
@@ -774,7 +806,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
 
   const handleDelete = async (): Promise<void> => {
     if (!path || isNew) return;
+    if (saving) return;
+    setSaving(true);
     try {
+      if (!(await backup.checkpoint())) return;
       await gateway.deleteFile({
         path,
         message: renderCommitMessage(settings.commit.delete, {
@@ -794,6 +829,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       navigate('/');
     } catch (caught) {
       toast.error(mapError(caught).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -856,6 +893,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
     setMoveError(null);
     const toastId = toast.loading(t('editor.move.submitting'));
     try {
+      if (!(await prepareWrite(request.text))) {
+        toast.dismiss(toastId);
+        return;
+      }
       const result = await gateway.moveFile(request, moveConflict ?? undefined);
       setLastCommit({
         sha: result.sha,
@@ -1003,6 +1044,9 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         {candidate ? (
           <BackupDialog
             backup={candidate}
+            candidates={backup.candidates}
+            timezone={config.timezone}
+            select={backup.select}
             open={!backup.deferred}
             allowDefer={false}
             remoteChanged={false}
@@ -1041,7 +1085,8 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               setCreating(true);
               try {
                 const [draft, saved] = await Promise.all([readDraft(repoKey, path), readBackup(repoKey, path)]);
-                const recovered = recoverMissingDraft(draft, saved);
+                const recovered = recoverMissingDraft(selected.current ?? draft, selected.current ? null : saved);
+                if (recovered) recovered.sessionId = crypto.randomUUID();
                 if (
                   recovered &&
                   !(await confirmAction(t('editor.quick.recover'), { confirmLabel: t('editor.backup.restore') }))
@@ -1062,6 +1107,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   useDrafts.getState().remember(recovered);
                   usePendingPost.getState().setDraft({ path, text: recovered.text });
                   params.set('draft', '1');
+                  params.set('session', sessionToken(recovered));
                 } else if (pending?.path !== path) {
                   const text = plainText
                     ? ''
@@ -1108,6 +1154,13 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
         }}
       />
     );
+  const sheetLabel = t(
+    plainText
+      ? 'editor.editorMode.plainSheetLabel'
+      : sourceActive
+        ? 'editor.editorMode.sourceSheetLabel'
+        : 'editor.editorMode.bodyLabel',
+  );
   const words = effectiveBody.replace(/\s+/g, '').length;
   const fileName = path.slice(path.lastIndexOf('/') + 1);
   const githubUrl = isNew
@@ -1125,7 +1178,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
 
   return (
     <div
-      inert={saving}
+      inert={saving || draftSaving || moving}
       aria-busy={saving}
       className={plainText || tabbed ? 'grid min-w-0 gap-3' : 'grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]'}
     >
@@ -1165,7 +1218,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   type="button"
                   className="abs-btn abs-btn-ghost h-8 text-[10.5px]"
                   onClick={() => void handleSaveDraft()}
-                  disabled={draftSaving || saving || backup.deferred}
+                  disabled={draftSaving || saving}
                   aria-busy={draftSaving}
                   title={t('editor.draft.saveTooltip')}
                 >
@@ -1189,7 +1242,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   <button
                     type="button"
                     className="abs-btn abs-btn-ghost h-8 text-[10.5px]"
-                    disabled={offline || backup.deferred || draftSaving}
+                    disabled={offline || draftSaving}
                     onClick={() => {
                       setMoveConflict(null);
                       setConfirmMove(false);
@@ -1221,7 +1274,22 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-butter bg-butter/40 px-3 py-2 text-[10.5px] text-ink-soft">
             <span className="font-semibold text-ink">{t('editor.backup.banner', { time: candidateSavedAtLabel })}</span>
             <span className="text-muted">{t('editor.backup.bannerHint')}</span>
-            <button type="button" className="abs-btn h-7 px-2.5 text-[10.5px]" onClick={() => handleRestoreBackup(candidate)}>
+            <button
+              type="button"
+              className="abs-btn h-7 px-2.5 text-[10.5px]"
+              onClick={async () => {
+                if (!dirty) return handleRestoreBackup(candidate);
+                setSaving(true);
+                try {
+                  if (await backup.checkpoint())
+                    navigate(
+                      `/edit?path=${encodeURIComponent(path)}&draft=1&session=${encodeURIComponent(sessionToken(candidate))}`,
+                    );
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
               {t('editor.backup.restore')}
             </button>
             <button type="button" className="abs-btn abs-btn-ghost h-7 px-2.5 text-[10.5px]" onClick={handleDiscardBackup}>
@@ -1283,13 +1351,7 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
 
         <section className="abs-sheet min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
-            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-              {plainText
-                ? t('editor.editorMode.plainSheetLabel')
-                : sourceActive
-                  ? t('editor.editorMode.sourceSheetLabel')
-                  : 'markdown'}
-            </span>
+            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">{sheetLabel}</span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[9px] text-muted">
                 {t('common.units.words', { count: words.toLocaleString(locale) })}
@@ -1348,13 +1410,17 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
           {tabbed ? preview : null}
           <div className="min-w-0 px-2" hidden={previewActive}>
             <CodeMirror
-              readOnly={saving}
+              readOnly={saving || draftSaving || moving}
+              editable={!saving && !draftSaving && !moving}
               ref={editor}
               key={plainText ? 'plain' : editorMode}
               value={sourceActive ? sourceText : body}
               height="520px"
               theme={createEditorTheme(settings.editor.fontSize, resolvedTheme === 'night')}
-              extensions={plainText ? plainTextEditorExtensions : markdownEditorExtensions}
+              extensions={[
+                ...(plainText ? plainTextEditorExtensions : markdownEditorExtensions),
+                EditorView.contentAttributes.of({ 'aria-label': sheetLabel }),
+              ]}
               basicSetup={{
                 lineNumbers: settings.editor.showLineNumbers,
                 foldGutter: false,
@@ -1536,9 +1602,13 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                 className="abs-btn text-[11px]"
                 onClick={() => {
                   setConflictOpen(false);
-                  void file.refetch().then((result) => {
-                    if (result.error) toast.error(mapError(result.error).message);
-                  });
+                  setSaving(true);
+                  void file
+                    .refetch()
+                    .then((result) => {
+                      if (result.error) toast.error(mapError(result.error).message);
+                    })
+                    .finally(() => setSaving(false));
                 }}
               >
                 {t('editor.conflict.reload')}
@@ -1665,6 +1735,9 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       {candidate ? (
         <BackupDialog
           backup={candidate}
+          candidates={backup.candidates}
+          timezone={config.timezone}
+          select={backup.select}
           open={!backup.deferred}
           allowDefer
           comparison={compare(candidate.savedAt)}

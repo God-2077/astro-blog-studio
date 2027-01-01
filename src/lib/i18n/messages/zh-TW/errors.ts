@@ -75,7 +75,7 @@ const errors: ErrorMessages = {
     treeFailed: '讀取檔案樹失敗，請重試',
     syncIncomplete: '同步沒有完成，請稍後重試',
     syncPartial: '部分文章同步失敗，請重試',
-    syncPartialStored: '部分文章同步失敗，請重試。',
+    syncPartialStored: '僅同步 {count} 篇，部分內容可能過期，請檢查更新重試。',
     upToDate: '已是最新',
     fullDone: '已讀取全部 {count} 篇',
     diffDone: '已同步 · 新增 {added} / 修改 {modified} / 刪除 {deleted}',
@@ -90,7 +90,7 @@ const errors: ErrorMessages = {
     home: '回首頁',
   },
   live: {
-    fileTooLarge: '檔案超過 {count} 位元組，請用本機 Git 編輯。',
+    fileTooLarge: '檔案超過 {count} 位元組，請精簡內容或匯出後用本機 Git 編輯。',
     remoteChangedMove: '遠端檔案已更新，請先重新整理再移動。',
   },
   markdown: {

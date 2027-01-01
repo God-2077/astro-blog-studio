@@ -142,11 +142,11 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
     return result;
   }
 
-  result.counts = { added: delta.added.length, modified: delta.modified.length, deleted: delta.deleted.length };
   result.unchanged = delta.unchanged;
 
   if (mode === 'delta' && !input.truncated && delta.deleted.length > 0) {
     await input.storage.removeFiles(delta.deleted);
+    result.counts.deleted = delta.deleted.length;
     input.onDeleted?.(delta.deleted);
     if (cancelled()) return result;
   }
@@ -195,8 +195,14 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
         skipped += group.length - accepted.length;
 
         if (accepted.length > 0) {
-          noteWrite(await input.storage.saveFiles(accepted));
-          for (const file of accepted) fetched.set(file.path, file);
+          const saved = await input.storage.saveFiles(accepted);
+          noteWrite(saved);
+          if (saved === 'saved')
+            for (const file of accepted) {
+              fetched.set(file.path, file);
+              if (base.has(file.path)) result.counts.modified++;
+              else result.counts.added++;
+            }
           input.onFiles?.(accepted, mode);
         }
         done += group.length;
@@ -228,9 +234,11 @@ export async function syncContent(input: SyncInput): Promise<SyncResult> {
   for (const file of fetched.values()) nextFiles.set(file.path, metaFileOf(file));
 
   const meta = buildMeta(nextFiles.values(), input);
-  noteWrite(await input.storage.saveMeta(meta));
-  result.meta = meta;
+  const metaResult = await input.storage.saveMeta(meta);
+  noteWrite(metaResult);
+  result.meta = metaResult === 'saved' ? meta : null;
+  if (metaResult !== 'saved') result.counts = { added: 0, modified: 0, deleted: 0 };
   result.persisted = locked ? 'locked' : failedAny ? 'failed' : savedAny ? 'saved' : 'none';
-  result.ok = !locked && failedBatches === 0;
+  result.ok = !locked && !failedAny && skipped === 0 && failedBatches === 0;
   return result;
 }

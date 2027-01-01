@@ -223,7 +223,8 @@ describe('syncContent', () => {
     harness.reader.absentPaths.add(missing);
 
     const result = await syncContent(harness.input);
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(result.counts.added).toBe(seed.size - 1);
     expect(result.skipped).toBe(1);
     expect(harness.storage.meta?.files).toHaveLength(20);
 
@@ -272,7 +273,7 @@ describe('syncContent', () => {
 
     const result = await syncContent({ ...harness.input, targets: targetsOf(next), treeSha: 'tree-2', truncated: true });
 
-    expect(result.counts.deleted).toBe(1);
+    expect(result.counts.deleted).toBe(0);
     expect(harness.storage.removed).toHaveLength(0);
     expect(harness.storage.files.has(vanished)).toBe(true);
     expect(harness.storage.meta?.files.map((file) => file.path)).toContain(vanished);
@@ -294,7 +295,8 @@ describe('syncContent', () => {
 
     const result = await syncContent(harness.input);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(result.counts.added).toBe(0);
     expect(result.persisted).toBe('failed');
   });
 

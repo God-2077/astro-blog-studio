@@ -7,6 +7,7 @@ export interface PendingPost {
 
 interface PendingPostState {
   draft: PendingPost | null;
+  sessionId?: string;
   setDraft: (draft: PendingPost) => void;
   clearDraft: () => void;
 }
@@ -20,6 +21,6 @@ interface PendingPostState {
  */
 export const usePendingPost = create<PendingPostState>()((set) => ({
   draft: null,
-  setDraft: (draft) => set({ draft }),
-  clearDraft: () => set({ draft: null }),
+  setDraft: (draft) => set({ draft, sessionId: undefined }),
+  clearDraft: () => set({ draft: null, sessionId: undefined }),
 }));

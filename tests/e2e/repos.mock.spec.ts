@@ -532,6 +532,76 @@ test.describe('editing when GitHub is unavailable', () => {
     await expect(editor).toContainText('仓库 A 的正文');
   });
 
+  test('restores the exited tab after a different tab commits and checks its original SHA', async ({ page, context }) => {
+    const b = await context.newPage();
+    await b.route(
+      'https://api.github.com/**',
+      installGitHubMock({ patA: 'mock-a', patB: '', authSeen: new Map(), graphqlCalls: new Map() }),
+    );
+    const writes: string[] = [];
+    for (const tab of [page, b]) {
+      await tab.route('https://api.github.com/**', async (route) => {
+        const req = route.request();
+        if (req.method() === 'PUT') {
+          writes.push(req.postDataJSON().sha);
+          return writes.length === 1
+            ? route.fulfill({ headers: apiHeaders(), json: { commit: { sha: 'commit' }, content: { sha: 'next' } } })
+            : route.fulfill({ status: 409, headers: apiHeaders(), json: { message: 'Conflict' } });
+        }
+        if (req.method() === 'GET' && writes.length && req.url().includes('/contents/')) {
+          const text = "---\ntitle: 'A 文章'\ndate: '2026-01-01'\n---\nB 的版本\n";
+          return route.fulfill({
+            headers: apiHeaders(),
+            json: {
+              type: 'file',
+              encoding: 'base64',
+              size: Buffer.byteLength(text),
+              path: 'src/content/blog/a.md',
+              sha: 'next',
+              content: Buffer.from(text).toString('base64'),
+            },
+          });
+        }
+        return route.fallback();
+      });
+    }
+    await page.getByText('A 文章', { exact: true }).click();
+    const url = page.url();
+    await b.goto(url);
+    const unlock = async (tab: Page) => {
+      await tab.locator('input[type="password"]').fill(password);
+      await tab.getByRole('button', { name: /揭开封印/ }).click();
+    };
+    await unlock(b);
+    await expect(b.getByRole('textbox', { name: '正文', exact: true })).toBeVisible();
+    for (const [tab, text] of [
+      [b, 'B 的版本'],
+      [page, 'A 私稿 🌸'],
+    ] as const) {
+      await tab.locator('.cm-content').click();
+      await tab.keyboard.press('Control+a');
+      await tab.keyboard.insertText(text);
+      await expect(tab.getByText(/本机草稿已保存/)).toBeVisible();
+    }
+    await page.goBack();
+    await expect(page.getByText('今天写点什么？')).toBeVisible();
+    const submit = async (tab: Page) => {
+      await tab.keyboard.press('Control+s');
+      await tab.getByRole('button', { name: '确认盖章' }).click();
+    };
+    await submit(b);
+    await expect(b.getByText(/已提交 · 1 个提交/).first()).toBeVisible();
+    await page.goto(url);
+    await page.reload();
+    await unlock(page);
+    await expect(page.getByRole('alertdialog')).toContainText('A 私稿 🌸');
+    await page.getByRole('button', { name: '恢复草稿' }).click();
+    await expect(page.locator('.cm-line')).toHaveText(['A 私稿 🌸']);
+    await submit(page);
+    await expect(page.getByRole('button', { name: '重新加载远端' })).toBeVisible();
+    expect(writes).toEqual(['blob-a', 'blob-a']);
+  });
+
   test('locks editing during a delayed save and advances the base SHA', async ({ page }) => {
     const shas: string[] = [];
     let release!: () => void;

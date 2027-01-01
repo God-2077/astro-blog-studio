@@ -122,6 +122,7 @@ const editor: EditorMessages = {
     formTitle: '依 frontmatter 欄位編輯',
     source: '原始檔',
     sourceTitle: '直接編輯整份檔案（含 frontmatter），儲存時原樣寫回',
+    bodyLabel: '正文',
     sourceSheetLabel: 'source · 整份檔案',
     plainSheetLabel: 'plain · 純文字',
   },

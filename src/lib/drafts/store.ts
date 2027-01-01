@@ -1,4 +1,5 @@
-import { clear, createStore, del, delMany, entries, get, set } from 'idb-keyval';
+import { clear, createStore, del, delMany, entries, set } from 'idb-keyval';
+import { removeVersion } from '@/lib/backup/version';
 import { normalizeRepoPath } from '@/lib/paths/paths';
 import { vaultSession } from '@/lib/vault/session';
 import { isDraftEnvelope, openDraft, sealDraft } from './envelope';
@@ -6,17 +7,13 @@ import { type DraftRecord, isDraftRecord, MAX_DRAFT_CHARS } from './model';
 
 const store = createStore('abs-drafts', 'drafts');
 
-/**
- * Write-through cache for the current tab: saving a draft and immediately
- * opening the draft box can happen before IndexedDB settles, and the explicit
- * save must win in that window.
- */
+// 只为旧版记录保留存储异常时的内存回退。会话记录以 IDB 为准，避免重新显示其他标签页已经清理的稿件。
 const memory = new Map<string, DraftRecord>();
 
 export type DraftWriteResult = 'saved' | 'too-large' | 'failed' | 'locked';
 
-export function draftStorageKey(repoKey: string, path: string): string {
-  return `${repoKey}\u0000${normalizeRepoPath(path)}`;
+export function draftStorageKey(repoKey: string, path: string, sessionId?: string): string {
+  return `${repoKey}\u0000${normalizeRepoPath(path)}${sessionId ? `\0${sessionId}` : ''}`;
 }
 
 /**
@@ -54,29 +51,31 @@ async function storedToRecord(idbKey: IDBValidKey, value: unknown): Promise<Draf
   return value;
 }
 
-export async function readDraft(repoKey: string, path: string): Promise<DraftRecord | null> {
-  const key = draftStorageKey(repoKey, path);
-  const cached = memory.get(key);
-  if (cached) return cached;
-  try {
-    const value = await get(key, store);
-    const record = await storedToRecord(key, value);
-    if (!record) return null;
-    if (record.repoKey !== repoKey || normalizeRepoPath(record.path) !== normalizeRepoPath(path)) return null;
-    memory.set(key, record);
-    return record;
-  } catch {
-    return null;
-  }
+export async function readDraft(repoKey: string, path: string, sessionId?: string): Promise<DraftRecord | null> {
+  return (
+    (await listDrafts(repoKey, path)).find(
+      (row) =>
+        row.repoKey === repoKey &&
+        normalizeRepoPath(row.path) === normalizeRepoPath(path) &&
+        (sessionId === undefined || (row.sessionId ?? '') === sessionId),
+    ) ?? null
+  );
+}
+
+export async function removeDraftVersion(record: DraftRecord) {
+  const slot = draftStorageKey(record.repoKey, record.path, record.sessionId);
+  const removed = await removeVersion(store, slot, record, storedToRecord);
+  if (removed) memory.delete(slot);
+  return removed;
 }
 
 export async function writeDraft(record: DraftRecord): Promise<DraftWriteResult> {
   if (record.size > MAX_DRAFT_CHARS) return 'too-large';
-  const key = draftStorageKey(record.repoKey, record.path);
+  const key = draftStorageKey(record.repoKey, record.path, record.sessionId);
   const encrypted = draftIsEncrypted(record.repoKey);
   const cryptoKey = await draftKey(record.repoKey);
   if (encrypted && !cryptoKey) return 'locked';
-  memory.set(key, record);
+  if (!record.sessionId) memory.set(key, record);
 
   try {
     if (cryptoKey) {
@@ -102,17 +101,18 @@ export async function removeDraft(repoKey: string, path: string): Promise<void> 
   }
 }
 
-export async function listDrafts(prefix = ''): Promise<DraftRecord[]> {
+export async function listDrafts(prefix = '', path?: string): Promise<DraftRecord[]> {
   const merged = new Map<string, DraftRecord>();
   try {
     for (const [key, value] of await readStoredEntries()) {
+      if (!String(key).startsWith(prefix)) continue;
+      if (path && String(key).split('\0')[1] !== normalizeRepoPath(path)) continue;
       const record = await storedToRecord(key, value);
-      if (record) merged.set(String(key), record);
+      if (record && draftStorageKey(record.repoKey, record.path, record.sessionId) === key) merged.set(String(key), record);
     }
   } catch {
-    // IndexedDB unavailable: fall back to the records this tab wrote.
+    for (const [key, value] of memory) merged.set(key, value);
   }
-  for (const [key, value] of memory) merged.set(key, value);
   return [...merged.values()].filter((record) => record.repoKey.startsWith(prefix)).sort((a, b) => b.savedAt - a.savedAt);
 }
 

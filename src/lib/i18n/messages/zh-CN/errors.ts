@@ -75,7 +75,7 @@ const errors = {
     treeFailed: '读取文件树失败，请重试',
     syncIncomplete: '同步没有完成，请稍后重试',
     syncPartial: '部分文章同步失败，请重试',
-    syncPartialStored: '部分文章同步失败，请重试。',
+    syncPartialStored: '仅同步 {count} 篇，部分内容可能过期，请检查更新重试。',
     upToDate: '已是最新',
     fullDone: '已读取全部 {count} 篇',
     diffDone: '已同步 · 新增 {added} / 修改 {modified} / 删除 {deleted}',
@@ -90,7 +90,7 @@ const errors = {
     home: '回首页',
   },
   live: {
-    fileTooLarge: '文件超过 {count} 字节，请用本地 Git 编辑。',
+    fileTooLarge: '文件超过 {count} 字节，请精简内容或导出后用本地 Git 编辑。',
     remoteChangedMove: '远端文件已更新，先刷新再移动。',
   },
   markdown: {

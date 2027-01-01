@@ -15,6 +15,7 @@ import type {
 } from '@/lib/github/types';
 import { t } from '@/lib/i18n';
 import { base64ToBytes, bytesToBase64, encodeUtf8 } from '@/lib/utils/encoding';
+import { MAX_FILE_BYTES } from './size';
 
 interface LiveGatewayOptions {
   token: string;
@@ -25,7 +26,6 @@ interface LiveGatewayOptions {
   fetchImpl?: typeof fetch;
 }
 
-const MAX_FILE_BYTES = 900_000;
 const API_VERSION = '2022-11-28';
 const GRAPHQL_URL = 'https://api.github.com/graphql';
 const GRAPHQL_BATCH_SIZE = 20;
@@ -294,6 +294,8 @@ export class LiveGateway implements GitHubGateway {
   }
 
   async writeFile(input: FileWriteInput): Promise<CommitResult> {
+    if (encodeUtf8(input.text).byteLength > MAX_FILE_BYTES)
+      throw new AppError('UNSUPPORTED', { message: t('errors.live.fileTooLarge', { count: MAX_FILE_BYTES }) });
     return this.call(async () => {
       const { data } = await this.octokit.repos.createOrUpdateFileContents({
         owner: this.owner,
@@ -332,6 +334,8 @@ export class LiveGateway implements GitHubGateway {
   }
 
   async moveFile(input: FileMoveInput, confirmed?: MoveConflict): Promise<CommitResult> {
+    if (encodeUtf8(input.text).byteLength > MAX_FILE_BYTES)
+      throw new AppError('UNSUPPORTED', { message: t('errors.live.fileTooLarge', { count: MAX_FILE_BYTES }) });
     return this.call(async () => {
       const readHead = async () =>
         (

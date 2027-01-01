@@ -121,7 +121,7 @@ function applyResult(result: SyncResult, input: ContentSyncInput): void {
     persist,
     truncated: input.truncated,
     treeSha: result.meta?.treeSha ?? state.treeSha,
-    lastSyncedAt: Date.now(),
+    lastSyncedAt: result.ok ? Date.now() : state.lastSyncedAt,
     cachedCount: result.meta?.files.length ?? state.cachedCount,
     visibleTotal: input.visibleTotal,
     indexed: input.indexed,
@@ -129,7 +129,11 @@ function applyResult(result: SyncResult, input: ContentSyncInput): void {
     progress: { done: 0, total: 0 },
   };
   if (!result.ok) {
-    useContent.setState({ ...common, status: 'error', error: t('errors.hooks.syncPartialStored') });
+    useContent.setState({
+      ...common,
+      status: 'error',
+      error: t('errors.hooks.syncPartialStored', { count: result.counts.added + result.counts.modified }),
+    });
     return;
   }
   useContent.setState({ ...common, status: 'ready', error: null });

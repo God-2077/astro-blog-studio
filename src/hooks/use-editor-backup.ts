@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { registerBackupFlush } from '@/lib/backup/flush';
 import type { BackupRecord, BackupState } from '@/lib/backup/model';
-import { type BackupWriteResult, readBackup, removeBackup, writeBackup } from '@/lib/backup/store';
+import { type BackupWriteResult, removeBackupVersion, writeBackup } from '@/lib/backup/store';
+import { type DraftBoxItem, loadBox, removeItem } from '@/lib/drafts/box';
 
 export const BACKUP_DEBOUNCE_MS = 600;
 
@@ -18,14 +19,19 @@ export type BackupStatus = 'idle' | 'pending' | 'saved' | 'failed';
 export type BackupFailure = 'storage' | 'too-large' | null;
 
 export interface EditorBackupController {
-  candidate: BackupRecord | null;
+  candidate: DraftBoxItem | null;
+  candidates: DraftBoxItem[];
+  select: (row: DraftBoxItem) => void;
+  sessionId: string;
+  checkpoint: () => Promise<boolean>;
+
   deferred: boolean;
   checking: boolean;
   status: BackupStatus;
   savedAt: number | null;
   failure: BackupFailure;
   defer: () => void;
-  discard: () => Promise<void>;
+  discard: () => Promise<boolean>;
   acknowledgeRestored: () => void;
   markSaved: () => Promise<void>;
 }
@@ -42,6 +48,7 @@ export interface UseEditorBackupOptions {
   /** Built by the editor only while there are unsaved changes. */
   snapshot: BackupSnapshot | null;
   debounceMs?: number;
+  unmodifiedRestore?: boolean;
 }
 
 function toRecord(snapshot: BackupSnapshot, repoKey: string): BackupRecord {
@@ -59,11 +66,6 @@ function toRecord(snapshot: BackupSnapshot, repoKey: string): BackupRecord {
   };
 }
 
-async function persist(snapshot: BackupSnapshot | null, repoKey: string): Promise<BackupWriteResult | null> {
-  if (!snapshot) return null;
-  return writeBackup(toRecord(snapshot, repoKey));
-}
-
 /**
  * Keeps a local recovery copy of the current unsaved editor state, checks for a
  * previous copy when the editor opens, and exposes the restore prompt state.
@@ -74,9 +76,33 @@ async function persist(snapshot: BackupSnapshot | null, repoKey: string): Promis
  */
 export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupController {
   const { enabled, repoKey, path, isNew, ready, skipPrompt, snapshot } = options;
+  const autosave = enabled && !options.unmodifiedRestore;
   const debounceMs = options.debounceMs ?? BACKUP_DEBOUNCE_MS;
 
-  const [candidate, setCandidate] = useState<BackupRecord | null>(null);
+  const [sessionId] = useState(() => crypto.randomUUID());
+  const [candidates, setCandidates] = useState<DraftBoxItem[]>([]);
+  const [candidate, setCandidate] = useState<DraftBoxItem | null>(null);
+  const restored = useRef<DraftBoxItem | null>(null);
+  const submitted = useRef<BackupRecord | null>(null);
+  const lastSnapshot = useRef<BackupSnapshot | null>(null);
+  const latest = useRef<BackupRecord | null>(null);
+  const queue = useRef<Promise<BackupWriteResult | null>>(Promise.resolve(null));
+  // 串行化加密和落盘，避免较慢的旧输入在新输入或清理之后写回。
+  const persist = useCallback(
+    (value: BackupSnapshot | null) => {
+      if (!value) return Promise.resolve(null);
+      if (lastSnapshot.current === value) return queue.current;
+      lastSnapshot.current = value;
+      const record = { ...toRecord(value, repoKey), sessionId };
+      latest.current = record;
+      queue.current = queue.current.then(() => writeBackup(record)).catch(() => 'failed' as const);
+      void queue.current.then((result) => {
+        if (result !== 'saved' && latest.current === record) lastSnapshot.current = null;
+      });
+      return queue.current;
+    },
+    [repoKey, sessionId],
+  );
   const [deferred, setDeferred] = useState(false);
   const [checking, setChecking] = useState(enabled);
   const [status, setStatus] = useState<BackupStatus>('idle');
@@ -94,7 +120,7 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
   }, [snapshot]);
 
   useEffect(() => {
-    blockedRef.current = Boolean(candidate) || deferred;
+    blockedRef.current = Boolean(candidate) && !deferred;
   }, [candidate, deferred]);
 
   // A fresh, non-null snapshot is a new edit session; allow writes again after
@@ -118,11 +144,13 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
     }
     let cancelled = false;
     setChecking(true);
-    void readBackup(repoKey, path).then((record) => {
+    void loadBox(repoKey, true, path).then((items) => {
       if (cancelled) return;
-      // The user already started editing this session; their newer work wins
-      // over a prompt for the previous copy (which autosave will replace).
-      if (record && record.isNew === isNew && !snapshotRef.current) setCandidate(record);
+      const rows = items.filter((row) => row.path === path && row.isNew === isNew);
+      if (!snapshotRef.current) {
+        setCandidates(rows);
+        setCandidate(rows[0] ?? null);
+      }
       setChecking(false);
     });
     return () => {
@@ -130,10 +158,10 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
     };
   }, [enabled, repoKey, path, isNew, ready, skipPrompt]);
 
-  // Debounced autosave. Paused while the recovery prompt is open or deferred so
-  // the old copy is never overwritten before the user decides.
+  // 暂停到用户选择稍后或恢复，之后写入独立会话。
+
   useEffect(() => {
-    if (!enabled || !path || !snapshot || candidate || deferred || suppressRef.current) {
+    if (!autosave || !path || !snapshot || (candidate && !deferred) || suppressRef.current) {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -152,9 +180,17 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       if (!mountedRef.current || suppressRef.current) return;
-      const record = toRecord(snapshot, repoKey);
-      void writeBackup(record).then((result) => {
-        if (!mountedRef.current) return;
+      const writing = persist(snapshot);
+      const record = latest.current;
+      void writing.then((result) => {
+        if (
+          !mountedRef.current ||
+          !record ||
+          latest.current !== record ||
+          snapshotRef.current !== snapshot ||
+          suppressRef.current
+        )
+          return;
         if (result === 'saved') {
           setStatus('saved');
           setSavedAt(record.savedAt);
@@ -178,12 +214,12 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
         timerRef.current = null;
       }
     };
-  }, [enabled, path, snapshot, repoKey, candidate, deferred, debounceMs]);
+  }, [autosave, path, snapshot, persist, candidate, deferred, debounceMs]);
 
   const flushNow = useCallback(async (): Promise<void> => {
-    if (!enabled || !path || suppressRef.current || blockedRef.current) return;
-    await persist(snapshotRef.current, repoKey);
-  }, [enabled, path, repoKey]);
+    if (!autosave || !path || suppressRef.current || blockedRef.current) return;
+    await persist(snapshotRef.current);
+  }, [autosave, path, persist]);
 
   // Locking calls this before the vault key is cleared, so the latest draft is
   // still stored as an encrypted backup.
@@ -204,44 +240,82 @@ export function useEditorBackup(options: UseEditorBackupOptions): EditorBackupCo
   // Unmount-only flush: the session key changes when the user opens another file.
   useEffect(() => {
     return () => {
-      if (!enabled || !path) return;
+      if (!autosave || !path) return;
       if (suppressRef.current || blockedRef.current) return;
-      void persist(snapshotRef.current, repoKey);
+      void persist(snapshotRef.current);
     };
-  }, [enabled, path, repoKey]);
+  }, [autosave, path, persist]);
 
   const defer = useCallback(() => {
     setDeferred(true);
   }, []);
 
   const acknowledgeRestored = useCallback(() => {
+    restored.current = candidate;
     setSavedAt(candidate?.savedAt ?? null);
     setCandidate(null);
     setDeferred(false);
   }, [candidate]);
 
-  const discard = useCallback(async () => {
-    setCandidate(null);
-    setDeferred(false);
-    setStatus('idle');
-    setSavedAt(null);
-    setFailure(null);
-    if (path) await removeBackup(repoKey, path);
-  }, [path, repoKey]);
+  const discard = async () => {
+    if (!candidate || !(await removeItem(candidate).catch(() => false))) return false;
+    const remaining = candidates.filter((row) => row !== candidate);
+    setCandidates(remaining);
+    setCandidate(remaining[0] ?? null);
+    if (!remaining.length) setDeferred(false);
+    return true;
+  };
 
-  const markSaved = useCallback(async () => {
-    suppressRef.current = true;
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+  const checkpoint = async () => {
+    if (!enabled || !snapshot) return true;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    // 即使之前已自动保存，也重新确认本次要提交的版本，防止另一页面刚清理了缓存。
+    lastSnapshot.current = null;
+    const writing = persist(snapshot);
+    submitted.current = latest.current;
+    const ok = (await writing) === 'saved';
+    if (!ok) {
+      setStatus('failed');
+      setFailure('storage');
+    } else {
+      setStatus('saved');
+      setSavedAt(latest.current?.savedAt ?? null);
     }
-    setCandidate(null);
-    setDeferred(false);
+    return ok;
+  };
+
+  const markSaved = async () => {
+    const record = submitted.current;
+    submitted.current = null;
+    if (record !== latest.current || (snapshotRef.current && snapshotRef.current !== lastSnapshot.current)) return;
+    suppressRef.current = true;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setStatus('idle');
     setSavedAt(null);
     setFailure(null);
-    if (path) await removeBackup(repoKey, path);
-  }, [path, repoKey]);
+    await queue.current;
+    if (latest.current !== record) return;
+    latest.current = null;
+    lastSnapshot.current = null;
+    if (record) await removeBackupVersion(record).catch(() => false);
+    if (restored.current) await removeItem(restored.current).catch(() => false);
+    restored.current = null;
+  };
 
-  return { candidate, deferred, checking, status, savedAt, failure, defer, discard, acknowledgeRestored, markSaved };
+  return {
+    candidate,
+    candidates,
+    select: setCandidate,
+    sessionId,
+    checkpoint,
+    deferred,
+    checking,
+    status,
+    savedAt,
+    failure,
+    defer,
+    discard,
+    acknowledgeRestored,
+    markSaved,
+  };
 }
