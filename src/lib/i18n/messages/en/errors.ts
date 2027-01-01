@@ -79,7 +79,7 @@ const errors: ErrorMessages = {
     treeFailed: 'Failed to read the file tree. Try again',
     syncIncomplete: 'Sync did not finish. Try again later',
     syncPartial: 'Some posts failed to sync. Try again',
-    syncPartialStored: 'Some posts failed to sync. Try again.',
+    syncPartialStored: 'Synced {count} posts. Some data may be stale. Check for updates to retry.',
     upToDate: 'Up to date',
     fullDone: 'Read all {count} posts',
     diffDone: 'Synced · added {added} / modified {modified} / deleted {deleted}',
@@ -94,7 +94,7 @@ const errors: ErrorMessages = {
     home: 'Go home',
   },
   live: {
-    fileTooLarge: 'The file exceeds {count} bytes; edit it with local Git.',
+    fileTooLarge: 'File exceeds {count} bytes. Shorten it or export it for local editing.',
     remoteChangedMove: 'The remote file has been updated. Refresh before moving it.',
   },
   markdown: {

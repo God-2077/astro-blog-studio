@@ -13,6 +13,7 @@ export const MAX_DRAFT_CHARS = 1_000_000;
  * (form vs source mode, raw YAML and the diff baseline sha), not just text.
  */
 export interface DraftRecord {
+  sessionId?: string;
   version: typeof DRAFT_VERSION;
   repoKey: string;
   path: string;
@@ -37,6 +38,7 @@ export function isDraftRecord(value: unknown): value is DraftRecord {
 export function draftToBackup(draft: DraftRecord): BackupRecord {
   return {
     version: BACKUP_VERSION,
+    sessionId: draft.sessionId,
     repoKey: draft.repoKey,
     path: draft.path,
     isNew: draft.isNew,
@@ -115,6 +117,7 @@ export function draftFromBackup(backup: BackupRecord): DraftRecord {
   const markdown = isMarkdownDocument(backup.path);
   return {
     version: DRAFT_VERSION,
+    sessionId: backup.sessionId,
     repoKey: backup.repoKey,
     path: normalizeRepoPath(backup.path),
     title: draftTitle(markdown ? parseDocument(backup.text).data.title : undefined, backup.path),

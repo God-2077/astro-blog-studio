@@ -122,6 +122,7 @@ const editor = {
     formTitle: '按 frontmatter 字段编辑',
     source: '源文件',
     sourceTitle: '直接编辑整份文件（含 frontmatter），保存时原样写回',
+    bodyLabel: '正文',
     sourceSheetLabel: 'source · 整份文件',
     plainSheetLabel: 'plain · 纯文本',
   },

@@ -1,11 +1,15 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import { FileWarning, History } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import type { BackupRecord } from '@/lib/backup/model';
+import { type DraftBoxItem, draftKey, draftPreview } from '@/lib/drafts/box';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
+import { formatInTimeZone } from '@/lib/utils/date';
 
 interface BackupDialogProps {
-  backup: BackupRecord;
+  backup: DraftBoxItem;
+  candidates: DraftBoxItem[];
+  timezone: string;
+  select: (item: DraftBoxItem) => void;
   open: boolean;
   /** false on the lost-draft page, where there is no remote version to inspect. */
   allowDefer: boolean;
@@ -21,11 +25,13 @@ interface BackupDialogProps {
 /**
  * Reminds the user that a previous editing session left incomplete work on this
  * device. Restore is the primary action, but "later" must remain a real exit so
- * the user can inspect the remote file first; while deferred, autosave stays
- * paused and the editor keeps showing a banner.
+ * the user can inspect the remote file first; later edits use a separate session.
  */
 export function BackupDialog({
   backup,
+  candidates,
+  timezone,
+  select,
   open,
   allowDefer,
   remoteChanged,
@@ -74,6 +80,20 @@ export function BackupDialog({
             {backup.isNew ? t('editor.backup.dialog.newDescription') : t('editor.backup.dialog.editDescription')}
           </AlertDialog.Description>
 
+          <div className="mt-3 grid gap-2">
+            {candidates.map((row) => (
+              <button
+                key={draftKey(row)}
+                type="button"
+                aria-pressed={row === backup}
+                className="min-w-0 rounded-xl border border-line p-2 text-left text-xs aria-pressed:border-sakura aria-pressed:bg-blush-2"
+                onClick={() => select(row)}
+              >
+                <time className="block font-mono text-[10px]">{formatInTimeZone(new Date(row.savedAt), timezone)}</time>
+                <span className="line-clamp-3 break-all">{draftPreview(row)}</span>
+              </button>
+            ))}
+          </div>
           <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl border border-dashed border-line bg-paper-2 px-3 py-2 font-mono text-[10px]">
             {comparison ? (
               <dd className="col-span-2">{comparison}</dd>

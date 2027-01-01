@@ -27,6 +27,7 @@ export interface BackupState {
 }
 
 export interface BackupRecord {
+  sessionId?: string;
   version: typeof BACKUP_VERSION;
   repoKey: string;
   path: string;
@@ -103,6 +104,8 @@ export function isBackupRecord(value: unknown): value is BackupRecord {
   const baseSha = readString(raw.baseSha);
   const text = readString(raw.text);
   const state = sanitizeState(raw.state);
+  if (raw.sessionId !== undefined && (typeof raw.sessionId !== 'string' || !/^[a-zA-Z0-9-]+$/.test(raw.sessionId)))
+    return false;
   if (raw.version !== BACKUP_VERSION || !repoKey || !path || isNew === null || baseSha === null) return false;
   if (raw.mode !== 'form' && raw.mode !== 'source') return false;
   if (typeof raw.savedAt !== 'number' || !Number.isFinite(raw.savedAt) || raw.savedAt <= 0) return false;

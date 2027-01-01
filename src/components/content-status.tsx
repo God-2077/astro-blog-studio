@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { ErrorNote, Spinner } from '@/components/ui';
+import { Spinner } from '@/components/ui';
 import type { SyncCounts, SyncMode } from '@/lib/content/sync';
 import { useT } from '@/lib/i18n/react';
 import type { ContentStatus } from '@/stores/content';
@@ -70,7 +70,7 @@ export function ContentSyncStatus({ status, mode, progress, counts, persist, err
         </div>
       ) : null}
 
-      {hasCounts && counts ? (
+      {!failure && hasCounts && counts ? (
         <p className="mt-1 font-mono text-[10px] text-muted">
           {t('dashboard.status.synced', { added: counts.added, modified: counts.modified, deleted: counts.deleted })}
         </p>
@@ -80,7 +80,11 @@ export function ContentSyncStatus({ status, mode, progress, counts, persist, err
         <p className="mt-1 text-[10px] leading-relaxed text-muted">{t('dashboard.status.persistFailed')}</p>
       ) : null}
 
-      {failure ? <ErrorNote error={error ?? t('dashboard.status.lastError')} onRetry={onRetry} className="mt-2" /> : null}
+      {failure ? (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {error ?? t('dashboard.status.lastError')}
+        </p>
+      ) : null}
     </section>
   );
 }

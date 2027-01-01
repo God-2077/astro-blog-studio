@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type BackupRecord, restoreToEditorState } from '@/lib/backup/model';
 import { clearAllBackups, dropBackupMemory, readBackup, writeBackup } from '@/lib/backup/store';
 import { clearAllContent, createContentStorage, dropContentMemory } from '@/lib/content/storage';
-import { mergeDraftBox } from '@/lib/drafts/box';
+import { loadBox, mergeDraftBox, removeItem } from '@/lib/drafts/box';
 import { isDraftEnvelope } from '@/lib/drafts/envelope';
 import {
   type DraftRecord,
@@ -218,20 +218,25 @@ describe('draft box merge', () => {
     expect(items[0]?.savedAt).toBe(2);
   });
 
-  it('keeps one row per path and lets the newer copy win', () => {
-    const draft = makeDraft({ savedAt: 3, text: '---\ntitle: 显式草稿\n---\n\n显式正文\n' });
-    const newerBackup = makeBackup({ savedAt: 4, text: '---\ntitle: 更新的备份\n---\n\n备份正文\n' });
+  it('keeps both legacy records when session identity is unknown', () => {
+    expect(mergeDraftBox(REPO_KEY, [makeDraft()], [makeBackup()])).toHaveLength(2);
+  });
+
+  it('keeps one row per session and lets the newer copy win', () => {
+    const draft = makeDraft({ sessionId: 'same', savedAt: 3, text: '---\ntitle: 显式草稿\n---\n\n显式正文\n' });
+    const newerBackup = makeBackup({ sessionId: 'same', savedAt: 4, text: '---\ntitle: 更新的备份\n---\n\n备份正文\n' });
     const items = mergeDraftBox(REPO_KEY, [draft], [newerBackup]);
     expect(items).toHaveLength(1);
     expect(items[0]?.origin).toBe('backup');
     expect(items[0]?.title).toBe('更新的备份');
 
     const newerDraft = makeDraft({
+      sessionId: 'same',
       savedAt: 5,
       title: '更新的草稿',
       text: '---\ntitle: 更新的草稿\n---\n\n草稿正文\n',
     });
-    const olderBackup = makeBackup({ savedAt: 4 });
+    const olderBackup = makeBackup({ sessionId: 'same', savedAt: 4 });
     const kept = mergeDraftBox(REPO_KEY, [newerDraft], [olderBackup]);
     expect(kept).toHaveLength(1);
     expect(kept[0]?.origin).toBe('draft');
@@ -469,4 +474,28 @@ it('reads existing live drafts, backups and cached articles after entering and l
     clearVault();
     await clearAllContent();
   }
+});
+
+it('isolates encrypted sessions and protects equal-time, equal-size replacements during cleanup', async () => {
+  const a = makeDraft({ repoKey: LIVE_KEY, sessionId: 'a' });
+  const b = makeDraft({ ...a, sessionId: 'b' });
+  await Promise.all([
+    writeBackup(draftToBackup(a)),
+    writeBackup(draftToBackup(b)),
+    writeDraft(b),
+    writeBackup(draftToBackup(makeDraft({ repoKey: LIVE_KEY }))),
+  ]);
+  dropBackupMemory();
+  dropDraftMemory();
+  const rows = await loadBox(LIVE_KEY);
+  expect(rows).toHaveLength(3);
+  const selected = rows.find((row) => row.sessionId === 'b');
+  if (!selected) throw new Error('missing session');
+  const later = { ...b, text: b.text.replace('正文', '后文') };
+  await writeBackup(draftToBackup(later));
+  expect(await removeItem(selected)).toBe(false);
+  expect((await readBackup(LIVE_KEY, PATH, 'b'))?.text).toBe(later.text);
+  expect((await readBackup(LIVE_KEY, PATH, 'a'))?.text).toBe(a.text);
+  expect(await readBackup(LIVE_KEY, PATH, '')).not.toBeNull();
+  expect(await readBackup(`${LIVE_KEY}-dev`, PATH, 'a')).toBeNull();
 });

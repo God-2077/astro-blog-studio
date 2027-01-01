@@ -1,4 +1,5 @@
-import { clear, createStore, del, delMany, entries, get, set, update } from 'idb-keyval';
+import { clear, createStore, del, delMany, entries, set, update } from 'idb-keyval';
+import { removeVersion } from '@/lib/backup/version';
 import { normalizeRepoPath } from '@/lib/paths/paths';
 import { vaultSession } from '@/lib/vault/session';
 import { isBackupEnvelope, openBackup, sealBackup } from './envelope';
@@ -9,17 +10,13 @@ export const MAX_TOTAL_BACKUP_CHARS = 4_000_000;
 
 const store = createStore('abs-backups', 'backups');
 
-/**
- * Write-through cache for the current tab. Re-entering a file right after
- * navigating away (or right after a save) may happen before IndexedDB settles;
- * the latest snapshot must still win in that window.
- */
+// 只为旧版记录保留存储异常时的内存回退。会话记录以 IDB 为准，避免重新显示其他标签页已经清理的稿件。
 const memory = new Map<string, BackupRecord>();
 
 export type BackupWriteResult = 'saved' | 'too-large' | 'failed' | 'locked';
 
-export function backupStorageKey(repoKey: string, path: string): string {
-  return `${repoKey}\u0000${normalizeRepoPath(path)}`;
+export function backupStorageKey(repoKey: string, path: string, sessionId?: string): string {
+  return `${repoKey}\u0000${normalizeRepoPath(path)}${sessionId ? `\0${sessionId}` : ''}`;
 }
 
 /**
@@ -58,29 +55,31 @@ async function storedToRecord(idbKey: IDBValidKey, value: unknown): Promise<Back
   return value;
 }
 
-export async function readBackup(repoKey: string, path: string): Promise<BackupRecord | null> {
-  const key = backupStorageKey(repoKey, path);
-  const cached = memory.get(key);
-  if (cached) return cached;
-  try {
-    const value = await get(key, store);
-    const record = await storedToRecord(key, value);
-    if (!record) return null;
-    if (record.repoKey !== repoKey || normalizeRepoPath(record.path) !== normalizeRepoPath(path)) return null;
-    memory.set(key, record);
-    return record;
-  } catch {
-    return null;
-  }
+export async function readBackup(repoKey: string, path: string, sessionId?: string): Promise<BackupRecord | null> {
+  return (
+    (await listBackups(repoKey, path)).find(
+      (row) =>
+        row.repoKey === repoKey &&
+        normalizeRepoPath(row.path) === normalizeRepoPath(path) &&
+        (sessionId === undefined || (row.sessionId ?? '') === sessionId),
+    ) ?? null
+  );
+}
+
+export async function removeBackupVersion(record: BackupRecord) {
+  const slot = backupStorageKey(record.repoKey, record.path, record.sessionId);
+  const removed = await removeVersion(store, slot, record, storedToRecord);
+  if (removed) memory.delete(slot);
+  return removed;
 }
 
 export async function writeBackup(record: BackupRecord): Promise<BackupWriteResult> {
   if (record.size > MAX_BACKUP_CHARS) return 'too-large';
-  const key = backupStorageKey(record.repoKey, record.path);
+  const key = backupStorageKey(record.repoKey, record.path, record.sessionId);
   const encrypted = backupIsEncrypted(record.repoKey);
   const cryptoKey = await backupKey(record.repoKey);
   if (encrypted && !cryptoKey) return 'locked';
-  memory.set(key, record);
+  if (!record.sessionId) memory.set(key, record);
 
   const write = async (): Promise<void> => {
     if (cryptoKey) {
@@ -94,7 +93,7 @@ export async function writeBackup(record: BackupRecord): Promise<BackupWriteResu
     await write();
   } catch {
     try {
-      await pruneBackups();
+      if (!record.sessionId) await pruneBackups();
       await write();
     } catch {
       return 'failed';
@@ -102,7 +101,7 @@ export async function writeBackup(record: BackupRecord): Promise<BackupWriteResu
   }
 
   try {
-    await pruneBackups();
+    if (!record.sessionId) await pruneBackups();
   } catch {
     // A failed prune must not turn a successful write into a failure.
   }
@@ -119,17 +118,18 @@ export async function removeBackup(repoKey: string, path: string): Promise<void>
   }
 }
 
-export async function listBackups(prefix = ''): Promise<BackupRecord[]> {
+export async function listBackups(prefix = '', path?: string): Promise<BackupRecord[]> {
   const merged = new Map<string, BackupRecord>();
   try {
     for (const [key, value] of await readStoredEntries()) {
+      if (!String(key).startsWith(prefix)) continue;
+      if (path && String(key).split('\0')[1] !== normalizeRepoPath(path)) continue;
       const record = await storedToRecord(key, value);
-      if (record) merged.set(String(key), record);
+      if (record && backupStorageKey(record.repoKey, record.path, record.sessionId) === key) merged.set(String(key), record);
     }
   } catch {
-    // IndexedDB unavailable: fall back to the records this tab wrote.
+    for (const [key, value] of memory) merged.set(key, value);
   }
-  for (const [key, value] of memory) merged.set(key, value);
   return [...merged.values()].filter((record) => record.repoKey.startsWith(prefix)).sort((a, b) => b.savedAt - a.savedAt);
 }
 
@@ -162,6 +162,7 @@ interface PruneRow {
 async function pruneBackups(): Promise<void> {
   const rows: PruneRow[] = [];
   for (const [key, value] of await readStoredEntries()) {
+    if (String(key).split('\0').length > 2) continue;
     if (isBackupRecord(value)) {
       rows.push({ key: String(key), savedAt: value.savedAt, size: value.size });
     } else if (isBackupEnvelope(value)) {

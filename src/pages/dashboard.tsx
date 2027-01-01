@@ -11,7 +11,7 @@ import { useContentActions } from '@/hooks/use-content-sync';
 import { useTreeModel } from '@/hooks/use-data';
 import { useParkPendingDraft } from '@/hooks/use-pending-draft';
 import { backupRepoKey } from '@/lib/backup/model';
-import type { DraftBoxItem } from '@/lib/drafts/box';
+import { type DraftBoxItem, draftKey, draftPreview, sessionToken } from '@/lib/drafts/box';
 import { draftCharCount } from '@/lib/drafts/model';
 import { useGateway } from '@/lib/gateway/context';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
@@ -120,10 +120,10 @@ export function DashboardPage() {
     }
     if (draft.isNew) {
       usePendingPost.getState().setDraft({ path: draft.path, text: draft.text });
-      navigate(`/edit?path=${encodeURIComponent(draft.path)}&new=1&draft=1`);
+      navigate(`/edit?path=${encodeURIComponent(draft.path)}&new=1&draft=1&session=${encodeURIComponent(sessionToken(draft))}`);
       return;
     }
-    navigate(`/edit?path=${encodeURIComponent(draft.path)}&draft=1`);
+    navigate(`/edit?path=${encodeURIComponent(draft.path)}&draft=1&session=${encodeURIComponent(sessionToken(draft))}`);
   };
 
   const removeDraftItem = async (draft: DraftBoxItem): Promise<void> => {
@@ -134,7 +134,7 @@ export function DashboardPage() {
     });
     if (!confirmed) return;
     try {
-      await useDrafts.getState().remove(repoKey, draft.path);
+      await useDrafts.getState().remove(draft);
     } catch (caught) {
       toast.error(t('dashboard.drafts.removeFailedTitle'), {
         description: caught instanceof Error ? caught.message : t('dashboard.drafts.removeFailedDescription'),
@@ -143,7 +143,11 @@ export function DashboardPage() {
     }
     // A deleted new-post draft must not be resurrected by the next park.
     const pendingPost = usePendingPost.getState().draft;
-    if (pendingPost && normalizeRepoPath(pendingPost.path) === normalizeRepoPath(draft.path)) {
+    if (
+      pendingPost &&
+      usePendingPost.getState().sessionId === draft.sessionId &&
+      normalizeRepoPath(pendingPost.path) === normalizeRepoPath(draft.path)
+    ) {
       usePendingPost.getState().clearDraft();
     }
     toast.success(t('dashboard.drafts.removed'));
@@ -579,7 +583,7 @@ function DraftsList({
     <ul>
       {items.map((draft) => (
         <li
-          key={`${draft.repoKey}\u0000${draft.path}`}
+          key={draftKey(draft)}
           className="flex items-stretch gap-1 border-b border-dotted border-line last:border-b-0 hover:bg-blush-2"
         >
           <button
@@ -588,11 +592,18 @@ function DraftsList({
             onClick={() => onOpen(draft)}
           >
             <span className="whitespace-nowrap font-mono text-[9.5px] text-muted">
-              {displayDate(formatInTimeZone(new Date(draft.savedAt), timezone))}
+              {formatInTimeZone(new Date(draft.savedAt), timezone)
+                .split(' ')
+                .map((part) => (
+                  <span key={part} className="block">
+                    {part}
+                  </span>
+                ))}
             </span>
             <span className="min-w-0">
               <span className="block truncate text-[12px] font-bold group-hover:text-sakura">{draft.title}</span>
               <span className="block truncate font-mono text-[9px] text-muted">{draft.path}</span>
+              <span className="block truncate text-xs">{draftPreview(draft)}</span>
             </span>
             <span className="col-span-2 flex flex-wrap items-center gap-1 pl-[72px] sm:col-span-1 sm:pl-0">
               {draft.isNew ? (

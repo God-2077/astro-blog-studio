@@ -130,6 +130,7 @@ const editor: EditorMessages = {
     formTitle: 'Edit via frontmatter fields',
     source: 'Source',
     sourceTitle: 'Edit the whole file, frontmatter included; it is written back as-is on save',
+    bodyLabel: 'Body',
     sourceSheetLabel: 'source · whole file',
     plainSheetLabel: 'plain · plain text',
   },

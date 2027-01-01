@@ -143,3 +143,24 @@ it('never retries a rejected ref update with force', async () => {
   await expect(gateway.moveFile(input, error)).rejects.toMatchObject({ code: 'CONFLICT', status: 422 });
   expect(writes).toEqual(['trees', 'commits', 'refs/heads/main']);
 });
+
+it('checks final UTF-8 bytes before save and move, including BOM and line endings', async () => {
+  const paths: string[] = [];
+  const gateway = new LiveGateway({
+    token: 'mock',
+    owner: 'owner',
+    name: 'repo',
+    branch: 'main',
+    fetchImpl: async (url) => {
+      paths.push(String(url));
+      return Response.json({ commit: { sha: 'commit' }, content: { sha: 'new' } });
+    },
+  });
+  const text = `\ufeff${'稿'.repeat(299998)}a\r\n`;
+  expect(new TextEncoder().encode(text)).toHaveLength(900000);
+  const write = { ...input, path: input.from, text };
+  await gateway.writeFile(write);
+  await expect(gateway.writeFile({ ...write, text: `${text}a` })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  await expect(gateway.moveFile({ ...input, text: `${text}🌸` })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  expect(paths).toHaveLength(1);
+});

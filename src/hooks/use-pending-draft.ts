@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { flushActiveBackup } from '@/lib/backup/flush';
 import { backupRepoKey } from '@/lib/backup/model';
 import { daybookFieldsForPath } from '@/lib/daybook/model';
 import { capturePendingDraft } from '@/lib/drafts/pending';
@@ -25,7 +26,8 @@ export function useParkPendingDraft(): () => Promise<ParkPendingDraftResult> {
 
     const repoKey = backupRepoKey(mode, repo);
     const fields = config.daybook ? daybookFieldsForPath(pending.path) : configuredFields;
-    const record = await capturePendingDraft({ repoKey, fields, pending });
+    await flushActiveBackup();
+    const record = await capturePendingDraft({ repoKey, fields, pending, sessionId: usePendingPost.getState().sessionId });
     const result = await writeDraft(record);
     if (result !== 'saved') return 'failed';
 

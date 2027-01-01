@@ -80,7 +80,7 @@ const errors: ErrorMessages = {
     treeFailed: 'ファイルツリーの読み込みに失敗しました。再試行してください',
     syncIncomplete: '同期が完了しませんでした。しばらくしてから再試行してください',
     syncPartial: '一部の記事の同期に失敗しました。再試行してください',
-    syncPartialStored: '一部の記事の同期に失敗しました。再試行してください。',
+    syncPartialStored: '同期できた記事は {count} 件です。古い内容が含まれるため、更新を再確認してください。',
     upToDate: '最新です',
     fullDone: '{count} 件をすべて読み込みました',
     diffDone: '同期済み · 追加 {added} / 変更 {modified} / 削除 {deleted}',
@@ -95,7 +95,7 @@ const errors: ErrorMessages = {
     home: 'ホームへ戻る',
   },
   live: {
-    fileTooLarge: 'ファイルが {count} バイトを超えています。ローカルの Git で編集してください。',
+    fileTooLarge: '{count} バイトを超えています。内容を短くするか、書き出してローカルで編集してください。',
     remoteChangedMove: 'リモートのファイルが更新されました。再読み込みしてから移動してください。',
   },
   markdown: {

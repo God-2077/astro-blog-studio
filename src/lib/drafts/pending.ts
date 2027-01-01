@@ -7,6 +7,7 @@ import { readDraft } from './store';
 export interface CapturePendingDraftInput {
   repoKey: string;
   fields: readonly FrontmatterField[];
+  sessionId?: string;
   pending: { path: string; text: string };
 }
 
@@ -18,21 +19,24 @@ export interface CapturePendingDraftInput {
  */
 export async function capturePendingDraft(input: CapturePendingDraftInput): Promise<DraftRecord> {
   const pendingPath = normalizeRepoPath(input.pending.path);
-  const backup = await readBackup(input.repoKey, pendingPath).catch(() => null);
+  const backup = await readBackup(input.repoKey, pendingPath, input.sessionId).catch(() => null);
   if (backup?.isNew && normalizeRepoPath(backup.path) === pendingPath) {
     return draftFromBackup(backup);
   }
   // Without a backup the memory draft only holds the initial document, which
   // may be older than an explicit draft already in the box (e.g. autosave is
   // disabled). Keep the richer copy instead of regressing it.
-  const existing = await readDraft(input.repoKey, pendingPath);
+  const existing = await readDraft(input.repoKey, pendingPath, input.sessionId);
   if (existing?.isNew) return existing;
-  return draftFromText({
-    repoKey: input.repoKey,
-    path: pendingPath,
-    text: input.pending.text,
-    fields: input.fields,
-    isNew: true,
-    baseSha: '',
-  });
+  return {
+    ...draftFromText({
+      repoKey: input.repoKey,
+      path: pendingPath,
+      text: input.pending.text,
+      fields: input.fields,
+      isNew: true,
+      baseSha: '',
+    }),
+    sessionId: input.sessionId ?? crypto.randomUUID(),
+  };
 }
