@@ -40,6 +40,15 @@ export const frontmatterSettingsSchema = z
   })
   .default({ fields: DEFAULT_FRONTMATTER_FIELDS });
 
+export function validTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const contentSettingsSchema = z.object({
   rootDir: z.string(),
   // astro-daybook repositories use a fixed daily/post/pages layout at the repo
@@ -48,7 +57,7 @@ export const contentSettingsSchema = z.object({
   daybook: z.boolean().default(false).catch(false),
   extensions: z.array(z.string()),
   excludes: z.array(z.string()),
-  timezone: z.string().min(1),
+  timezone: z.string().trim().refine(validTimeZone).catch('Asia/Shanghai'),
   // `.catch` keeps settings saved by older versions (and junk values) usable
   // instead of resetting the whole persisted object in the store merge.
   indexConcurrency: z.number().int().min(INDEX_CONCURRENCY_MIN).max(INDEX_CONCURRENCY_MAX).catch(INDEX_CONCURRENCY_DEFAULT),

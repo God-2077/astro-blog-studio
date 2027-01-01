@@ -744,6 +744,41 @@ test.describe('demo mode', () => {
     await expect(dialog.getByText('src/合法 名字.md', { exact: true })).toBeVisible();
   });
 
+  test('requires a separate confirmation to overwrite a move target on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const from = 'src/content/blog/note/便笺-Markdown-备忘单.md';
+    const to = 'src/pages/about.md';
+    await page.goto(`/?demo=1#/edit?path=${encodeURIComponent(from)}`);
+    const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
+    await title.fill('Local move');
+    const dialog = page.getByRole('dialog');
+    const cancel = dialog.getByRole('button', { name: '取消' });
+    for (const accept of [false, true]) {
+      await page.getByRole('button', { name: '移动', exact: true }).click();
+      await dialog.locator('input.abs-input').fill(to);
+      await dialog.getByRole('button', { name: '移动并提交' }).click();
+      const warning = dialog.getByRole('alert');
+      await expect(warning).toContainText(from);
+      await expect(warning).toContainText(to);
+      await dialog.getByRole('button', { name: '覆盖目标并移动' }).click();
+      await expect(cancel).toBeFocused();
+      await expect(dialog.locator('input.abs-input')).toBeDisabled();
+      const confirm = dialog.getByRole('button', { name: '确认移动并提交' });
+      await expect(confirm).toBeVisible();
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await confirm.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (!accept) {
+        await cancel.click();
+        await expect(title).toHaveValue('Local move');
+        await expect(page).toHaveURL(new RegExp(encodeURIComponent(from)));
+      } else {
+        await confirm.click();
+        await expect(page).toHaveURL(new RegExp(encodeURIComponent(to)));
+        await expect(title).toHaveValue('Local move');
+      }
+    }
+  });
+
   test('moves directly with toast feedback and keeps errors inside the dialog', async ({ page }) => {
     await page.goto(
       '/?demo=1#/edit?path=src%2Fcontent%2Fblog%2Fnote%2F%E4%BE%BF%E7%AC%BA-Markdown-%E5%A4%87%E5%BF%98%E5%8D%95.md',
@@ -756,11 +791,11 @@ test.describe('demo mode', () => {
     const target = dialog.locator('input.abs-input');
     await expect(target).toHaveValue('src/content/blog/note/便笺-Markdown-备忘单.md');
     await target.fill('src/pages/about.md');
-    // 直接提交，不再出现二次确认页；失败同时留在对话框并给出 toast。
+    // 冲突时可修改目标，原有覆盖选项立即失效。
     await dialog.getByRole('button', { name: '移动并提交' }).click();
     await expect(dialog.getByText('确认移动并提交？')).toHaveCount(0);
     await expect(dialog.getByRole('alert')).toContainText('目标路径已存在。');
-    await expect(page.locator('[data-sonner-toast]').filter({ hasText: '目标路径已存在。' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '覆盖目标并移动' })).toBeVisible();
 
     await target.fill('src/content/blog/note/E2E-移动稿.md');
     await dialog.getByRole('button', { name: '移动并提交' }).click();

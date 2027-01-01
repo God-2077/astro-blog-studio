@@ -1,5 +1,5 @@
 import { CONFIG_EXPORT_FORMAT, CONFIG_EXPORT_VERSION, type ConfigExportSource } from '@/lib/config/export';
-import { type Settings, settingsSchema } from '@/lib/config/schema';
+import { type Settings, settingsSchema, validTimeZone } from '@/lib/config/schema';
 import { repoProfileKey, repoTokenKey } from '@/lib/repos/identity';
 import { allRepoProfiles } from '@/lib/repos/profile';
 
@@ -78,6 +78,18 @@ export function parseConfigImport(text: string): ParsedConfigImport {
   if (raw.source === 'demo') throw new ConfigImportError('DEMO_SOURCE');
   if (raw.source !== 'live') throw new ConfigImportError('INVALID_FORMAT');
 
+  // 仅本机旧设置允许回退，导入时必须先校验每个仓库的原始值。
+  if (isRecord(raw.settings)) {
+    const profiles = [raw.settings, ...(Array.isArray(raw.settings.repos) ? raw.settings.repos : [])];
+    for (const item of profiles) {
+      if (
+        isRecord(item) &&
+        isRecord(item.content) &&
+        (typeof item.content.timezone !== 'string' || !validTimeZone(item.content.timezone.trim()))
+      )
+        throw new ConfigImportError('INVALID_SETTINGS');
+    }
+  }
   const parsed = settingsSchema.safeParse(raw.settings);
   if (!parsed.success) throw new ConfigImportError('INVALID_SETTINGS');
   const settings = parsed.data;

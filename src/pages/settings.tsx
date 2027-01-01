@@ -25,7 +25,13 @@ import {
   requiresExportPassword,
 } from '@/lib/config/export';
 import { ConfigImportError, parseConfigImport } from '@/lib/config/import';
-import { clampIndexConcurrency, INDEX_CONCURRENCY_MAX, INDEX_CONCURRENCY_MIN, type RepoProfile } from '@/lib/config/schema';
+import {
+  clampIndexConcurrency,
+  INDEX_CONCURRENCY_MAX,
+  INDEX_CONCURRENCY_MIN,
+  type RepoProfile,
+  validTimeZone,
+} from '@/lib/config/schema';
 import { clearDraftsByPrefix } from '@/lib/drafts/store';
 import {
   cloneFrontmatterFields,
@@ -218,7 +224,13 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
     settings.patch({ appearance: { ...settings.appearance, theme } });
   };
 
+  const timezoneInput = useRef<HTMLInputElement>(null);
   const save = async (): Promise<void> => {
+    if (!validTimeZone(timezone.trim())) {
+      toast.error(t('settings.content.invalidTimezone'));
+      timezoneInput.current?.focus();
+      return;
+    }
     if (!isDaybook && validateFrontmatterFields(fields, settings.frontmatter.fields).length > 0) {
       setFieldDrafts((drafts) => drafts.map((draft) => (draft.awaitingSave ? { ...draft, awaitingSave: false } : draft)));
       setShowFieldIssues(true);
@@ -708,6 +720,8 @@ function SettingsSession({ onImported }: { onImported: () => void }) {
               <Field label={t('settings.content.timezone')} hint={t('settings.content.timezoneHint')}>
                 <input
                   className="abs-input font-mono text-[11px]"
+                  ref={timezoneInput}
+                  aria-invalid={!validTimeZone(timezone.trim())}
                   value={timezone}
                   onChange={(event) => setTimezone(event.target.value)}
                 />

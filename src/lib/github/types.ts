@@ -1,3 +1,4 @@
+import type { MoveConflict } from '@/lib/github/move';
 export interface RepoRef {
   owner: string;
   name: string;
@@ -78,5 +79,5 @@ export interface GitHubGateway {
   readBlob(sha: string): Promise<Uint8Array>;
   writeFile(input: FileWriteInput): Promise<CommitResult>;
   deleteFile(input: FileDeleteInput): Promise<CommitResult>;
-  moveFile(input: FileMoveInput): Promise<CommitResult>;
+  moveFile(input: FileMoveInput, confirmed?: MoveConflict): Promise<CommitResult>;
 }

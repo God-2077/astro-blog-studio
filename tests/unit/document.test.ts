@@ -136,3 +136,13 @@ describe('source mode document handling', () => {
     expect(written).toBe(original);
   });
 });
+
+it.each(['title', "'title'", '"title"'])('updates %s without swallowing adjacent keys', (key) => {
+  const rest = '\'extra\':\n  nested: keep-me\n中文:\n- title: untouched\n"x:y": z';
+  const next = updateFrontmatterRaw(`${key}: old\n${rest}`, { title: 'edited' });
+  expect(next).toBe(`title: edited\n${rest}`);
+});
+it.each(['1e3', '1E+03', '0xFF', '.inf', '42', 'true', '\tstr', 'a\nb', 'null', '中文'])('preserves string %j', (title) => {
+  const next = updateFrontmatterRaw('title: old', { title });
+  expect(parseDocument(`---\n${next}\n---\n`).data.title).toBe(title);
+});

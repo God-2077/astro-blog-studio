@@ -1,4 +1,4 @@
-import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { contentRepoKey, contentSignature } from '@/lib/content/model';
 import { useGateway } from '@/lib/gateway/context';
@@ -45,10 +45,15 @@ export function useRepoInfo() {
  * repositories never re-read a single blob.
  */
 export function useTree() {
+  const client = useQueryClient();
   const { gateway, key, mode } = useGateway();
   return useQuery<TreeResult>({
     queryKey: ['tree', key],
-    queryFn: () => gateway.getTree(readSignal(mode)),
+    queryFn: async () => {
+      const tree = await gateway.getTree(readSignal(mode));
+      reconcileFileQueries(client, key, tree);
+      return tree;
+    },
     // 默认网络模式会无限暂停离线查询，导致无法区分「还在加载」与「应使用缓存」。
     networkMode: 'always',
     retry: false,
@@ -116,4 +121,17 @@ export function useFile(path: string | null) {
     isFetching: query.isFetching,
     refetch: query.refetch,
   };
+}
+
+// 保留当前编辑会话的缓冲区和基准 SHA，只在下次进入文件时读取新内容。
+export function reconcileFileQueries(client: QueryClient, key: string, tree: TreeResult): void {
+  const files = new Map(tree.entries.map((entry) => [entry.path, entry.sha]));
+  for (const [queryKey, data] of client.getQueriesData<FileContent>({ queryKey: ['file', key] })) {
+    if (!data) continue;
+    const sha = files.get(data.path);
+    if (sha === data.sha || (!sha && tree.truncated)) continue;
+    const filter = { queryKey, exact: true };
+    client.removeQueries({ ...filter, type: 'inactive' });
+    void client.invalidateQueries({ ...filter, refetchType: 'none' });
+  }
 }

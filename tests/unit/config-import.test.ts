@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings } from '@/lib/config/defaults';
 import { buildConfigExport, CONFIG_EXPORT_FORMAT, CONFIG_EXPORT_VERSION } from '@/lib/config/export';
 import { ConfigImportError, parseConfigImport } from '@/lib/config/import';
-import type { RepoConfig, RepoProfile, Settings } from '@/lib/config/schema';
+import { type RepoConfig, type RepoProfile, type Settings, settingsSchema } from '@/lib/config/schema';
 
 const activeRepo: RepoConfig = { owner: 'acme', name: 'active', branch: 'main' };
 
@@ -173,4 +173,12 @@ describe('parseConfigImport', () => {
     const settings = settingsWith(null, [profile('acme', 'notes')]);
     expect(codeOf(documentOf(settings, { 'acme/notes': 'pat' }))).toBe('NO_ACTIVE_REPO');
   });
+});
+
+it.each(['active', 'inactive'])('rejects invalid %s import zones but repairs persisted settings', (which) => {
+  const settings = settingsWith(activeRepo, [profile('acme', 'notes')]);
+  const doc = JSON.parse(documentOf(settings, { 'acme/active': 'mock', 'acme/notes': 'other' }));
+  (which === 'active' ? doc.settings : doc.settings.repos[0]).content.timezone = 'Asia/Shangha';
+  expect(codeOf(JSON.stringify(doc))).toBe('INVALID_SETTINGS');
+  expect(settingsSchema.parse(doc.settings)).toEqual(settings);
 });

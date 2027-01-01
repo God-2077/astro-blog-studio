@@ -36,6 +36,7 @@ const settings: SettingsMessages = {
     extensions: 'File extensions',
     extensionsHint: 'Comma separated; non .md / .mdx files are edited as plain text',
     timezone: 'Time zone',
+    invalidTimezone: 'Enter a valid time zone such as Asia/Shanghai.',
     timezoneHint: 'Used for the date template and updated',
     visible: 'Currently visible',
     visibleHint: 'From the file tree',

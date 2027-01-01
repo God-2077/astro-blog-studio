@@ -506,6 +506,60 @@ test.describe('editing when GitHub is unavailable', () => {
     await expect(page.locator('footer')).toContainText('缓存 1 篇');
   });
 
+  test('restores a missing file in source mode only after confirmation', async ({ page }) => {
+    await page.getByText('A 文章', { exact: true }).click();
+    const source = page.getByRole('button', { name: '源文件', exact: true });
+    await source.click();
+    const editor = page.locator('.cm-content');
+    await editor.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.insertText('RECOVER-SOURCE');
+    await expect(page.getByText(/本机草稿已保存/)).toBeVisible();
+    await page.route('**/contents/**', (route) =>
+      route.fulfill({ status: 404, headers: apiHeaders(), json: { message: 'Not Found' } }),
+    );
+    await page.reload();
+    await page.locator('input[type=password]').first().fill(password);
+    await page.keyboard.press('Enter');
+    const create = page.getByRole('button', { name: /在此路径新建/ });
+    await create.click();
+    await answerConfirm(page, '取消');
+    await expect(editor).toHaveCount(0);
+    await create.click();
+    await answerConfirm(page, '恢复');
+    await expect(source).toHaveAttribute('aria-pressed', 'true');
+    await expect(editor).toContainText('RECOVER-SOURCE');
+    await expect(editor).toContainText('仓库 A 的正文');
+  });
+
+  test('locks editing during a delayed save and advances the base SHA', async ({ page }) => {
+    const shas: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('https://api.github.com/**', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      shas.push(route.request().postDataJSON().sha);
+      await gate;
+      return route.fulfill({ headers: apiHeaders(), json: { commit: { sha: 'commit' }, content: { sha: 'next' } } });
+    });
+    await page.getByText('A 文章', { exact: true }).click();
+    const title = page.locator('section.abs-paper').filter({ hasText: 'FRONTMATTER' }).locator('input.abs-input').first();
+    const submit = async (value: string) => {
+      await title.fill(value);
+      await page.keyboard.press('Control+s');
+      await page.getByRole('button', { name: '确认盖章' }).click();
+    };
+    await submit('First');
+    await expect.poll(() => shas.length).toBe(1);
+    await expect(page.locator('[inert] .cm-content')).toHaveCount(1);
+    await expect(title.locator('xpath=ancestor::*[@inert]')).toHaveCount(1);
+    release();
+    await expect(page.locator('[inert] .cm-content')).toHaveCount(0);
+    await submit('Second');
+    await expect.poll(() => shas).toEqual(['blob-a', 'next']);
+  });
   test('keeps the cached SHA and local edits through a failed refresh, reload, reconnect and conflict', async ({
     page,
     context,

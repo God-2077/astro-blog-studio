@@ -1,4 +1,5 @@
 import yaml from 'js-yaml';
+import { isMap, isNode, isScalar, LineCounter, parseDocument as parseYaml } from 'yaml';
 import { t } from '@/lib/i18n';
 
 export type Eol = '\n' | '\r\n';
@@ -138,8 +139,6 @@ export function composeSourceDocument({ text, meta }: { text: string; meta: Docu
   return bom + text.replace(/\r\n?/g, '\n').replace(/\n/g, meta.eol);
 }
 
-const TOP_LEVEL_KEY = /^([A-Za-z0-9_$-]+)[ \t]*:/;
-
 export function isQuotableString(value: string): boolean {
   if (value === '') return true;
   if (/^\s|\s$/.test(value)) return true;
@@ -147,7 +146,7 @@ export function isQuotableString(value: string): boolean {
   if (/^[-+]?(\d+\.?\d*|\.\d+)$/.test(value)) return true;
   if (/^\d{4}-\d{2}-\d{2}/.test(value)) return true;
   if (/[:#\-?[\]{},&*!|>'"%@`]/.test(value)) return true;
-  return false;
+  return yaml.load(value, { schema: yaml.JSON_SCHEMA }) !== value;
 }
 
 export function quoteYaml(value: string): string {
@@ -160,7 +159,7 @@ export function serializeScalar(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   const text = String(value);
   // 单引号标量会把换行折叠成空格；JSON 双引号转义是合法的 YAML，可保留换行。
-  if (/[\r\n]/.test(text)) return JSON.stringify(text);
+  if (/[\p{Cc}\u2028\u2029\ufeff]/u.test(text)) return JSON.stringify(text);
   return isQuotableString(text) ? quoteYaml(text) : text;
 }
 
@@ -186,15 +185,19 @@ export function serializeFieldLines(key: string, value: unknown): string[] {
 }
 
 function collectKeyRanges(lines: string[]): Array<{ key: string; start: number; end: number }> {
-  const starts: Array<{ key: string; start: number }> = [];
-  lines.forEach((line, index) => {
-    const match = TOP_LEVEL_KEY.exec(line);
-    if (match?.[1]) starts.push({ key: match[1], start: index });
+  const source = lines.join('\n');
+  const lineCounter = new LineCounter();
+  const doc = parseYaml(source, { lineCounter });
+  if (doc.errors.length) throw new Error(t('errors.markdown.serializeFailed', { message: doc.errors[0]?.message ?? '' }));
+  if (!doc.contents) return [];
+  if (!isMap(doc.contents) || doc.contents.flow) throw new Error(t('errors.markdown.frontmatterNotObject'));
+  return doc.contents.items.map(({ key, value }) => {
+    if (!isScalar(key) || !key.range || !isNode(value) || !value.range)
+      throw new Error(t('errors.markdown.frontmatterNotObject'));
+    const start = lineCounter.linePos(key.range[0]).line - 1;
+    const end = lineCounter.linePos(Math.max(key.range[0], value.range[1] - 1)).line;
+    return { key: String(key.value), start, end };
   });
-  return starts.map((item, index) => ({
-    ...item,
-    end: starts[index + 1]?.start ?? lines.length,
-  }));
 }
 
 /** Replace only the given top-level keys; every other line stays byte-identical. */
@@ -215,15 +218,7 @@ export function updateFrontmatterRaw(raw: string, patch: Record<string, unknown>
     }
     const replacement = serializeFieldLines(key, value);
     if (existing) {
-      const block = lines.slice(existing.start, existing.end);
-      const continuation = block.slice(1);
-      const blockIsMultiline = continuation.some((line) => /^\s+\S/.test(line) || /^-\s/.test(line));
-      if (replacement.length === 1 && !blockIsMultiline) {
-        // Scalar in a scalar slot: replace only the value line, keep following comments/blank lines.
-        lines.splice(existing.start, 1, replacement[0] as string);
-      } else {
-        lines.splice(existing.start, existing.end - existing.start, ...replacement);
-      }
+      lines.splice(existing.start, existing.end - existing.start, ...replacement);
     } else {
       lines.push(...replacement);
     }
