@@ -1,5 +1,6 @@
 import { demoRepo, demoSeed } from '@/lib/demo/fixtures';
 import { AppError } from '@/lib/github/errors';
+import { type MoveConflict, verifyMove } from '@/lib/github/move';
 import type {
   CommitResult,
   FileContent,
@@ -107,11 +108,13 @@ export class FixtureGateway implements GitHubGateway {
     return this.commit(input.message);
   }
 
-  async moveFile(input: FileMoveInput): Promise<CommitResult> {
+  async moveFile(input: FileMoveInput, confirmed?: MoveConflict): Promise<CommitResult> {
     const existing = this.files.get(input.from);
     if (!existing) throw new AppError('NOT_FOUND', { detail: input.from });
-    if (existing.sha !== input.sha) throw new AppError('CONFLICT');
-    if (this.files.has(input.to)) throw new AppError('CONFLICT', { detail: t('errors.fixture.targetExists') });
+    const head = commitSha(this.commits);
+    if ([...this.files.keys()].some((path) => path.startsWith(`${input.to}/`) || input.to.startsWith(`${path}/`)))
+      throw new AppError('CONFLICT', { detail: t('editor.move.unsafe') });
+    verifyMove(input, { head, tree: head, source: existing.sha, target: this.files.get(input.to)?.sha ?? null }, confirmed);
     this.files.delete(input.from);
     this.files.set(input.to, { text: input.text, sha: shaFor(input.text), modifiedAt: Date.now() });
     return this.commit(input.message);

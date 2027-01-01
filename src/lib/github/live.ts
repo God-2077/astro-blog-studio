@@ -1,5 +1,6 @@
 import { Octokit } from '@octokit/rest';
 import { AppError, mapError } from '@/lib/github/errors';
+import { type MoveConflict, staleMove, verifyMove } from '@/lib/github/move';
 import type {
   CommitResult,
   FileContent,
@@ -330,14 +331,18 @@ export class LiveGateway implements GitHubGateway {
     });
   }
 
-  async moveFile(input: FileMoveInput): Promise<CommitResult> {
+  async moveFile(input: FileMoveInput, confirmed?: MoveConflict): Promise<CommitResult> {
     return this.call(async () => {
-      const ref = await this.octokit.request('GET /repos/{owner}/{repo}/git/ref/heads/{branch}', {
-        owner: this.owner,
-        repo: this.name,
-        branch: input.branch,
-      });
-      const headSha = ref.data.object.sha as string;
+      const readHead = async () =>
+        (
+          await this.octokit.request('GET /repos/{owner}/{repo}/git/ref/heads/{branch}', {
+            owner: this.owner,
+            repo: this.name,
+            branch: input.branch,
+          })
+        ).data.object.sha as string;
+      const headSha = await readHead();
+      if (!headSha) throw staleMove();
       const headCommit = await this.octokit.request('GET /repos/{owner}/{repo}/git/commits/{commit_sha}', {
         owner: this.owner,
         repo: this.name,
@@ -352,20 +357,28 @@ export class LiveGateway implements GitHubGateway {
         tree_sha: treeSha,
         recursive: '1',
       });
-      if (
-        data.sha !== treeSha ||
-        data.truncated !== false ||
-        !Array.isArray(data.tree) ||
-        data.tree.some(
-          (item) => !item.path || !item.type || !item.sha || (item.type !== 'tree' && input.to.startsWith(`${item.path}/`)),
-        ) ||
-        !data.tree.some((item) => item.path === input.from && item.type === 'blob' && item.sha === input.sha)
-      ) {
-        throw new AppError('CONFLICT', { detail: t('errors.live.remoteChangedMove') });
+      const unsafe = () => new AppError('CONFLICT', { detail: t('editor.move.unsafe') });
+      if (data.sha !== treeSha || data.truncated !== false || !Array.isArray(data.tree)) throw unsafe();
+      const seen = new Set<string>();
+      let source = '',
+        target: string | null = null;
+      for (const item of data.tree) {
+        if (
+          !item.path ||
+          !item.type ||
+          !item.sha ||
+          seen.has(item.path) ||
+          (item.type !== 'tree' && input.to.startsWith(`${item.path}/`)) ||
+          item.path.startsWith(`${input.to}/`)
+        )
+          throw unsafe();
+        seen.add(item.path);
+        if (item.path !== input.from && item.path !== input.to) continue;
+        if (item.type !== 'blob' || (item.mode && !['100644', '100755'].includes(item.mode))) throw unsafe();
+        if (item.path === input.from) source = item.sha;
+        else target = item.sha;
       }
-      if (data.tree.some((item) => item.path === input.to)) {
-        throw new AppError('CONFLICT', { detail: t('errors.fixture.targetExists') });
-      }
+      verifyMove(input, { head: headSha, tree: treeSha, source, target }, confirmed);
       const tree = await this.octokit.request('POST /repos/{owner}/{repo}/git/trees', {
         owner: this.owner,
         repo: this.name,
@@ -382,6 +395,8 @@ export class LiveGateway implements GitHubGateway {
         tree: tree.data.sha,
         parents: [headSha],
       });
+      // 确认后建树、建提交期间分支也可能已变化。最后仍由非强制更新防止并发覆盖。
+      if (confirmed && (await readHead()) !== headSha) throw staleMove();
       await this.octokit.request('PATCH /repos/{owner}/{repo}/git/refs/heads/{branch}', {
         owner: this.owner,
         repo: this.name,

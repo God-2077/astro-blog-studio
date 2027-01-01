@@ -39,6 +39,7 @@ import {
 } from '@/lib/frontmatter/fields';
 import { useGateway } from '@/lib/gateway/context';
 import { isConnectionError, mapError } from '@/lib/github/errors';
+import { MoveConflict } from '@/lib/github/move';
 import { useActiveLocale, useT } from '@/lib/i18n/react';
 import {
   composeDocument,
@@ -173,6 +174,9 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
   const [conflictOpen, setConflictOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState('');
+  const [moveConflict, setMoveConflict] = useState<MoveConflict | null>(null);
+  const [confirmMove, setConfirmMove] = useState(false);
+  const moveCancel = useRef<HTMLButtonElement>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const movingRef = useRef(false);
@@ -795,11 +799,23 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
 
   const closeMoveDialog = (): void => {
     setMoveOpen(false);
+    setMoveConflict(null);
+    setConfirmMove(false);
     setMoving(false);
     setMoveError(null);
   };
 
-  /** 移动 Dialog 直接提交；进行中去重，按钮文案与 toast 同步状态。 */
+  // 普通移动直接提交。冲突选项只打开确认页，最终确认才重新校验快照。
+  useEffect(() => {
+    if (moveConflict && !moving) moveCancel.current?.focus();
+  }, [moveConflict, moving]);
+  const moveLabel = moveConflict
+    ? moveConflict.sourceChanged
+      ? moveConflict.snapshot.target
+        ? t('editor.move.both')
+        : t('editor.move.ignore')
+      : t('editor.move.overwrite')
+    : t('editor.move.submit');
   const handleMove = async (): Promise<void> => {
     if (!path || isNew || movingRef.current) return;
     const target = joinPath(normalizeRepoPath(moveTarget));
@@ -807,32 +823,40 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       setMoveError(t('editor.move.samePath'));
       return;
     }
-    const { text, errors } = buildText();
-    if (Object.keys(errors).length) {
-      setMoveError(errors.$yaml ?? t('editor.frontmatter.invalidError'));
+    if (moveConflict && !confirmMove) {
+      moveCancel.current?.focus();
+      setConfirmMove(true);
       return;
+    }
+    let request = moveConflict?.input;
+    if (!request) {
+      const { text, errors } = buildText();
+      if (Object.keys(errors).length) {
+        setMoveError(errors.$yaml ?? t('editor.frontmatter.invalidError'));
+        return;
+      }
+      request = {
+        from: path,
+        to: target,
+        text,
+        branch: repo.defaultBranch,
+        sha: loadedSha,
+        message: renderCommitMessage(settings.commit.move, {
+          path: target,
+          oldPath: path,
+          newPath: target,
+          action: 'move',
+          date: formatInTimeZone(new Date(), config.timezone),
+          title: resolveCommitTitle(currentTitle, target),
+        }),
+      };
     }
     movingRef.current = true;
     setMoving(true);
     setMoveError(null);
     const toastId = toast.loading(t('editor.move.submitting'));
     try {
-      const message = renderCommitMessage(settings.commit.move, {
-        path: target,
-        oldPath: path,
-        newPath: target,
-        action: 'move',
-        date: formatInTimeZone(new Date(), config.timezone),
-        title: resolveCommitTitle(currentTitle, target),
-      });
-      const result = await gateway.moveFile({
-        from: path,
-        to: target,
-        text,
-        message,
-        branch: repo.defaultBranch,
-        sha: loadedSha,
-      });
+      const result = await gateway.moveFile(request, moveConflict ?? undefined);
       setLastCommit({
         sha: result.sha,
         message: result.message,
@@ -849,8 +873,17 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
       navigate(`/edit?path=${encodeURIComponent(target)}`);
     } catch (caught) {
       const error = mapError(caught);
-      setMoveError(error.detail ?? error.message);
-      toast.error(error.message, { id: toastId, description: error.detail });
+      setConfirmMove(false);
+      setMoveConflict(error instanceof MoveConflict ? error : null);
+      if (error instanceof MoveConflict) {
+        setMoveError(error.refreshed ? t('editor.move.changedAgain') : null);
+        toast.dismiss(toastId);
+        return;
+      }
+      const reason =
+        error.code === 'CONFLICT' && error.status ? t('editor.move.changedAgain') : (error.detail ?? error.message);
+      setMoveError(reason);
+      toast.error(reason, { id: toastId });
     } finally {
       movingRef.current = false;
       setMoving(false);
@@ -1156,8 +1189,10 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
                   <button
                     type="button"
                     className="abs-btn abs-btn-ghost h-8 text-[10.5px]"
-                    disabled={offline}
+                    disabled={offline || backup.deferred || draftSaving}
                     onClick={() => {
+                      setMoveConflict(null);
+                      setConfirmMove(false);
                       setMoveTarget(path);
                       setMoveError(null);
                       setMoving(false);
@@ -1544,35 +1579,58 @@ function EditorSession({ path, isNew, draftRequested }: { path: string | null; i
               if (moving) event.preventDefault();
             }}
           >
-            <Dialog.Title className="font-display text-[20px] font-bold">{t('editor.move.title')}</Dialog.Title>
+            <Dialog.Title className="font-display text-[20px] font-bold">
+              {confirmMove ? t('editor.move.confirmTitle') : t('editor.move.title')}
+            </Dialog.Title>
             <Dialog.Description className="mt-1 text-[11px] text-muted">{t('editor.move.description')}</Dialog.Description>
             <Field label={t('editor.move.targetLabel')} className="mt-4">
               <input
                 className="abs-input font-mono text-[11px]"
+                disabled={moving || confirmMove}
                 value={moveTarget}
                 onChange={(event) => {
+                  setMoveConflict(null);
                   setMoveTarget(event.target.value);
                   setMoveError(null);
                 }}
                 ref={moveTargetInputRef}
               />
             </Field>
-            {moveError ? (
-              <p className="mt-2 text-[11px] text-danger" role="alert">
+            {moveConflict && (
+              <div
+                role="alert"
+                className="mt-3 space-y-2 rounded-xl border border-danger/40 p-3 text-[13px] leading-relaxed [overflow-wrap:anywhere]"
+              >
+                {moveConflict.sourceChanged && <p className="font-bold text-danger">{t('editor.move.sourceRisk')}</p>}
+                {moveConflict.snapshot.target && <p className="font-bold text-danger">{t('editor.move.targetRisk')}</p>}
+                <p>{t('editor.move.effects', { from: moveConflict.input.from, to: moveConflict.input.to })}</p>
+              </div>
+            )}
+            {moveError && (
+              <p className="mt-2 text-xs text-danger [overflow-wrap:anywhere]" role="alert">
                 {moveError}
               </p>
-            ) : null}
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="abs-btn abs-btn-ghost text-[11px]" onClick={closeMoveDialog} disabled={moving}>
+            )}
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
+              <button
+                ref={moveCancel}
+                type="button"
+                className="abs-btn abs-btn-ghost min-h-11 shrink-0"
+                onClick={closeMoveDialog}
+                disabled={moving}
+              >
                 {t('common.cancel')}
               </button>
               <button
+                key={confirmMove ? 'confirm' : moveConflict ? 'review' : 'move'}
                 type="button"
-                className="abs-btn abs-btn-primary abs-btn-busy text-[11px]"
+                className={`abs-btn abs-btn-busy h-auto min-h-11 min-w-0 whitespace-normal py-2 ${moveConflict ? 'abs-btn-danger' : 'abs-btn-primary'}`}
                 onClick={() => void handleMove()}
                 disabled={moving || offline}
               >
-                <span aria-live="polite">{moving ? t('editor.move.submitting') : t('editor.move.submit')}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]" aria-live="polite">
+                  {moving ? t('editor.move.submitting') : confirmMove ? t('editor.move.confirm') : moveLabel}
+                </span>
               </button>
             </div>
           </Dialog.Content>
